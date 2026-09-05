@@ -266,13 +266,13 @@ export default function Checkout() {
   }, [])
 
   async function finishApproved(result: SignupPayResult) {
-    const cents = result.amount_cents ?? config?.plan_price_cents ?? 19700
+    const cents = config?.plan_price_cents ?? 19700
     const purchaseEmail =
       result.user?.email || user?.email || email.trim().toLowerCase() || undefined
     trackPurchase({
       transaction_id: result.payment_id,
       value: cents / 100,
-      currency: result.currency || config?.currency || 'BRL',
+      currency: config?.currency || 'BRL',
       email: purchaseEmail,
       method: result.method,
     })
