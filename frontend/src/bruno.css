@@ -5719,7 +5719,45 @@ html[data-theme="light"] .multi-pick-option:hover {
 .ui-bruno .market-command.market-command--clean .market-command__query {
   flex: 1;
   min-width: 0;
-  margin-left: 0 !important;
+  margin: 0 !important;
+  padding: 0 14px !important;
+  gap: 10px;
+  height: 44px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  transition: border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+}
+
+.ui-bruno .market-command.market-command--clean .market-command__query:focus-within {
+  border-color: rgba(245, 158, 11, 0.6);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.14);
+}
+
+.ui-bruno .market-command.market-command--clean .market-command__query svg {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+}
+
+.ui-bruno .market-command.market-command--clean .market-command__query input {
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  font-size: 14px;
+}
+
+[data-theme="light"] .ui-bruno .market-command.market-command--clean .market-command__query {
+  background: #f8fafc !important;
+  border: 1px solid #cbd5e1 !important;
+}
+
+[data-theme="light"] .ui-bruno .market-command.market-command--clean .market-command__query:focus-within {
+  background: #ffffff !important;
+  border-color: #d97706 !important;
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.16) !important;
 }
 
 .ui-bruno .row-more--chevron {
