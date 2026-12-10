@@ -32,6 +32,34 @@ import './landing-estimate.css'
 import './landing-chat.css'
 
 const TOTAL_STEPS = 7
+const CHAT_STATE_KEY = 'symbius_chat_lp_v1'
+
+type SavedChatState = {
+  step?: number
+  nome?: string
+  gargaloLabel?: string
+  perfil?: string
+  setor?: string
+  setorLabel?: string
+  regiaoId?: string
+  selectedUfs?: string[]
+  porte?: string
+  result?: EstimateResult | null
+  telefone?: string
+  email?: string
+}
+
+function loadChatState(): SavedChatState {
+  if (typeof window === 'undefined') return {}
+  try {
+    const raw = sessionStorage.getItem(CHAT_STATE_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
+}
 
 type GargaloOption = {
   label: string
@@ -89,31 +117,39 @@ function RadarAvatar() {
 export default function LandingChat() {
   const navigate = useNavigate()
   const { refresh } = useAuth()
+  const initial = useMemo(() => loadChatState(), [])
 
   // Step 1..7
-  const [step, setStep] = useState<number>(1)
+  const [step, setStep] = useState<number>(() => {
+    const s = Number(initial.step)
+    return Number.isInteger(s) && s >= 1 && s <= TOTAL_STEPS ? s : 1
+  })
 
   // Respostas coletadas no chat
-  const [nome, setNome] = useState('')
-  const [gargalo, setGargalo] = useState<GargaloOption | null>(null)
-  const [perfil, setPerfil] = useState('')
+  const [nome, setNome] = useState(() => initial.nome || '')
+  const [gargalo, setGargalo] = useState<GargaloOption | null>(
+    () => GARGALOS.find((g) => g.label === initial.gargaloLabel) || null,
+  )
+  const [perfil, setPerfil] = useState(() => initial.perfil || '')
 
   // Filtros de mercado (Etapas 4, 5, 6)
   const [setorQuery, setSetorQuery] = useState('')
-  const [setor, setSetor] = useState('')
-  const [setorLabel, setSetorLabel] = useState('')
-  const [regiaoId, setRegiaoId] = useState('BR')
-  const [selectedUfs, setSelectedUfs] = useState<string[]>([])
-  const [porte, setPorte] = useState('')
+  const [setor, setSetor] = useState(() => initial.setor || '')
+  const [setorLabel, setSetorLabel] = useState(() => initial.setorLabel || '')
+  const [regiaoId, setRegiaoId] = useState(() => initial.regiaoId ?? 'BR')
+  const [selectedUfs, setSelectedUfs] = useState<string[]>(() =>
+    Array.isArray(initial.selectedUfs) ? initial.selectedUfs : [],
+  )
+  const [porte, setPorte] = useState(() => initial.porte || '')
 
   // Resultado real da base (Etapa 7)
-  const [result, setResult] = useState<EstimateResult | null>(null)
+  const [result, setResult] = useState<EstimateResult | null>(() => initial.result || null)
   const [loadingEstimate, setLoadingEstimate] = useState(false)
 
   // Modal de cadastro com trial ativo
   const [modalOpen, setModalOpen] = useState(false)
-  const [telefone, setTelefone] = useState('')
-  const [email, setEmail] = useState('')
+  const [telefone, setTelefone] = useState(() => initial.telefone || '')
+  const [email, setEmail] = useState(() => initial.email || '')
   const [password, setPassword] = useState('')
   const [showPass, setShowPass] = useState(false)
 
@@ -134,6 +170,38 @@ export default function LandingChat() {
       contentCategory: 'landing_chat',
     })
   }, [])
+
+  useEffect(() => {
+    try {
+      const payload: SavedChatState = {
+        step,
+        nome,
+        gargaloLabel: gargalo?.label || '',
+        perfil,
+        setor,
+        setorLabel,
+        regiaoId,
+        selectedUfs,
+        porte,
+        result,
+        telefone,
+        email,
+      }
+      sessionStorage.setItem(CHAT_STATE_KEY, JSON.stringify(payload))
+    } catch {
+      /* storage indisponível */
+    }
+  }, [step, nome, gargalo, perfil, setor, setorLabel, regiaoId, selectedUfs, porte, result, telefone, email])
+
+  useEffect(() => {
+    if (step !== 7 || result) return
+    setLoadingEstimate(true)
+    fetchMarketEstimate(setor, selectedUfs, porte)
+      .then((data) => setResult(data))
+      .catch(() => {})
+      .finally(() => setLoadingEstimate(false))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
@@ -331,6 +399,12 @@ export default function LandingChat() {
           phone: phoneDigits,
           nome: account.user.nome || cleanName,
         })
+      }
+
+      try {
+        sessionStorage.removeItem(CHAT_STATE_KEY)
+      } catch {
+        /* segue */
       }
 
       saveFilters({
