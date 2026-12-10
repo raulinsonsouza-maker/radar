@@ -481,6 +481,42 @@ export async function loginRequest(email: string, password: string): Promise<Log
   return res.json()
 }
 
+export type GoogleAuthPayload = {
+  credential: string
+  nome?: string
+  telefone?: string
+  attribution?: Record<string, unknown>
+  qualification?: Record<string, unknown>
+}
+
+export type GoogleAuthResult =
+  | { access_token: string; token_type?: string; user: AuthUser; is_new_user?: boolean }
+  | { needs_profile: true; email: string; nome: string }
+  | { mfa_required: true; mfa_token: string; token_type?: string }
+
+let _googleConfigPromise: Promise<{ enabled: boolean; client_id: string }> | null = null
+
+export function fetchGoogleConfig(): Promise<{ enabled: boolean; client_id: string }> {
+  if (!_googleConfigPromise) {
+    _googleConfigPromise = fetch('/api/auth/google-config')
+      .then((res) => (res.ok ? res.json() : { enabled: false, client_id: '' }))
+      .catch(() => ({ enabled: false, client_id: '' }))
+  }
+  return _googleConfigPromise
+}
+
+export async function googleAuthRequest(payload: GoogleAuthPayload): Promise<GoogleAuthResult> {
+  const res = await fetch('/api/auth/google', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  if (!res.ok) {
+    throw new Error(await parseApiError(res, 'Falha ao entrar com Google'))
+  }
+  return res.json()
+}
+
 export async function verifyMfaRequest(
   mfaToken: string,
   code: string,

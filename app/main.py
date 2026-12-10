@@ -206,12 +206,12 @@ class SeoSecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers.setdefault(
             "Content-Security-Policy",
             "default-src 'self'; "
-            "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://sdk.mercadopago.com; "
-            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://sdk.mercadopago.com https://accounts.google.com; "
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; "
             "font-src 'self' https://fonts.gstatic.com data:; "
             "img-src 'self' data: https:; "
-            "connect-src 'self' https://api.mercadopago.com https://www.google-analytics.com https://www.googletagmanager.com; "
-            "frame-src https://www.mercadopago.com https://www.mercadopago.com.br; "
+            "connect-src 'self' https://api.mercadopago.com https://www.google-analytics.com https://www.googletagmanager.com https://accounts.google.com https://oauth2.googleapis.com; "
+            "frame-src https://www.mercadopago.com https://www.mercadopago.com.br https://accounts.google.com; "
             "frame-ancestors 'self'; "
             "base-uri 'self'; "
             "form-action 'self'",
@@ -997,6 +997,151 @@ def login(payload: LoginRequest, request: Request):
 def auth_mfa_verify(payload: MfaVerifyRequest, request: Request):
     limiter.check(f"mfa:ip:{client_ip(request)}", limit=20, window_sec=300)
     return complete_mfa_login(payload.mfa_token, payload.code)
+
+
+class GoogleAuthRequest(BaseModel):
+    credential: str = Field(..., min_length=20)
+    nome: Optional[str] = None
+    telefone: Optional[str] = None
+    attribution: Optional[dict[str, Any]] = None
+    qualification: Optional[dict[str, Any]] = None
+
+
+@app.get("/api/auth/google-config")
+def auth_google_config():
+    client_id = (os.getenv("GOOGLE_CLIENT_ID") or "").strip()
+    return {"enabled": bool(client_id), "client_id": client_id}
+
+
+@app.post("/api/auth/google")
+def auth_google(payload: GoogleAuthRequest, request: Request):
+    import json
+    import secrets
+    from datetime import datetime, timedelta, timezone
+    import httpx
+    from app import billing as billing_mod
+    from app import mercadopago as mp_mod
+    from app.attribution import build_origem
+
+    ip = client_ip(request)
+    limiter.check(f"google:ip:{ip}", limit=30, window_sec=60)
+
+    client_id = (os.getenv("GOOGLE_CLIENT_ID") or "").strip()
+    if not client_id:
+        raise HTTPException(status_code=503, detail="Login com Google não configurado.")
+
+    try:
+        resp = httpx.get(
+            "https://oauth2.googleapis.com/tokeninfo",
+            params={"id_token": payload.credential},
+            timeout=8.0,
+        )
+    except Exception:
+        raise HTTPException(status_code=502, detail="Não foi possível validar o token do Google.")
+
+    if resp.status_code != 200:
+        raise HTTPException(status_code=401, detail="Token do Google inválido ou expirado.")
+
+    info = resp.json()
+    if info.get("aud") != client_id:
+        raise HTTPException(status_code=401, detail="Token do Google não pertence a este aplicativo.")
+    if info.get("iss") not in ("accounts.google.com", "https://accounts.google.com"):
+        raise HTTPException(status_code=401, detail="Emissor do token do Google inválido.")
+    if str(info.get("email_verified", "")).lower() != "true":
+        raise HTTPException(status_code=401, detail="E-mail da conta Google não verificado.")
+
+    email = str(info.get("email") or "").strip().lower()
+    if not email:
+        raise HTTPException(status_code=401, detail="Conta Google sem e-mail.")
+    google_name = str(info.get("name") or email.split("@")[0]).strip()
+
+    user = fetch_user_by_email(email)
+    if user:
+        if not user["ativo"]:
+            raise HTTPException(status_code=401, detail="Conta desativada.")
+        if user.get("role") == "admin" and user.get("mfa_enabled"):
+            return {
+                "mfa_required": True,
+                "mfa_token": create_mfa_token(int(user["id"])),
+                "token_type": "bearer",
+            }
+        with get_conn() as conn, conn.cursor() as cur:
+            cur.execute("UPDATE usuarios SET ultimo_login = NOW() WHERE id = %s", (user["id"],))
+            conn.commit()
+        token = create_access_token(
+            int(user["id"]),
+            user["role"],
+            token_version=int(user.get("token_version") or 0),
+        )
+        return {
+            "access_token": token,
+            "token_type": "bearer",
+            "user": row_to_public(user),
+            "is_new_user": False,
+        }
+
+    # Usuário novo: exige WhatsApp (10-11 dígitos) e Nome antes de criar a conta trial
+    phone_digits = "".join(ch for ch in (payload.telefone or "") if ch.isdigit())
+    if len(phone_digits) < 10 or len(phone_digits) > 11:
+        return {
+            "needs_profile": True,
+            "email": email,
+            "nome": (payload.nome or google_name).strip(),
+        }
+
+    final_name = (payload.nome or google_name).strip() or email.split("@")[0]
+    trial_days = billing_mod.get_trial_days()
+    expires = datetime.now(timezone.utc) + timedelta(days=trial_days)
+    canal, detalhe = build_origem(
+        payload.attribution,
+        qualification=payload.qualification,
+    )
+    detalhe = {**detalhe, "auth_provider": "google"}
+
+    with get_conn() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO usuarios (
+                email, nome, password_hash, role, ativo, telefone,
+                subscription_status, access_expires_at, plan_price_cents, origem, ultimo_login,
+                origem_canal, origem_detalhe
+            ) VALUES (
+                %s, %s, %s, 'cliente', TRUE, %s,
+                'trialing', %s, %s, 'google', NOW(),
+                %s, %s::jsonb
+            )
+            RETURNING *
+            """,
+            (
+                email,
+                final_name,
+                hash_password(secrets.token_urlsafe(32)),
+                phone_digits,
+                expires,
+                mp_mod.plan_price_cents(),
+                canal,
+                json.dumps(detalhe, ensure_ascii=False),
+            ),
+        )
+        row = dict(cur.fetchone())
+        conn.commit()
+
+    billing_mod.log_subscription_event(
+        row["id"],
+        "trial_started",
+        f"Trial {trial_days}d via Google",
+    )
+    token = create_access_token(
+        int(row["id"]),
+        row["role"],
+        token_version=int(row.get("token_version") or 0),
+    )
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "user": row_to_public(row),
+        "is_new_user": True,
+    }
 
 
 @app.post("/api/auth/logout")

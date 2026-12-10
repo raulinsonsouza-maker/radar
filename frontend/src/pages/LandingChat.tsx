@@ -16,6 +16,7 @@ import {
 import { getAttribution } from '../attribution'
 import { useAuth } from '../auth/AuthContext'
 import { BrazilMap } from '../components/BrazilMap'
+import { GoogleAuthButton } from '../components/GoogleAuthButton'
 import {
   PORTES,
   REGIOES,
@@ -116,7 +117,7 @@ function RadarAvatar() {
 
 export default function LandingChat() {
   const navigate = useNavigate()
-  const { refresh } = useAuth()
+  const { refresh, loginWithGoogle } = useAuth()
   const initial = useMemo(() => loadChatState(), [])
 
   // Step 1..7
@@ -152,6 +153,9 @@ export default function LandingChat() {
   const [email, setEmail] = useState(() => initial.email || '')
   const [password, setPassword] = useState('')
   const [showPass, setShowPass] = useState(false)
+  const [googlePending, setGooglePending] = useState<{ credential: string; email: string } | null>(
+    null,
+  )
 
   // Inputs temporários e erros
   const [draft, setDraft] = useState('')
@@ -332,10 +336,66 @@ export default function LandingChat() {
       })
   }
 
+  async function handleGoogleCredential(credential: string) {
+    setModalError(null)
+    setAlreadyExists(false)
+    setSubmitting(true)
+    try {
+      const qual = {
+        lp: 'chat_comecar',
+        perfil,
+        gargalo: gargalo?.label || '',
+        ...(setorLabel ? { nicho: setorLabel } : { nicho: 'Todos os setores' }),
+        uf: selectedUfs.length ? selectedUfs.join(',') : 'BR',
+        ...(porte ? { porte } : {}),
+        ...(result ? { total_estimado: String(result.total_ativas) } : {}),
+      }
+      const phoneDigits = onlyDigits(telefone)
+      const res = await loginWithGoogle({
+        credential,
+        nome: nome.trim() || undefined,
+        telefone: phoneDigits.length >= 10 ? phoneDigits : undefined,
+        attribution: getAttribution() as Record<string, unknown>,
+        qualification: qual,
+      })
+      if ('needs_profile' in res && res.needs_profile) {
+        setGooglePending({ credential, email: res.email })
+        if (!nome.trim() && res.nome) setNome(res.nome)
+        return
+      }
+      if ('user' in res) {
+        saveFilters({
+          ...defaultFilters,
+          setores: setor ? [setor] : [],
+          ufs: selectedUfs,
+          porte: porte || '',
+        })
+        navigate('/app', { replace: true })
+      }
+    } catch (err) {
+      setModalError(err instanceof Error ? err.message : 'Falha ao entrar com Google')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   async function onSubmitModal(e: FormEvent) {
     e.preventDefault()
     setModalError(null)
     setAlreadyExists(false)
+    if (googlePending) {
+      const phoneDigits = onlyDigits(telefone)
+      if (!nome.trim() || nome.trim().length < 2) {
+        setModalError('Informe seu nome.')
+        return
+      }
+      if (phoneDigits.length < 10 || phoneDigits.length > 11) {
+        setModalError('Informe um WhatsApp válido com DDD.')
+        return
+      }
+      await handleGoogleCredential(googlePending.credential)
+      return
+    }
 
     const cleanName = nome.trim()
     const cleanEmail = email.trim().toLowerCase()
@@ -874,6 +934,35 @@ export default function LandingChat() {
               <p className="le-summary">{activeSummary}</p>
             </div>
 
+            {!googlePending ? (
+              <div style={{ marginBottom: 14 }}>
+                <GoogleAuthButton
+                  onCredential={(cred) => void handleGoogleCredential(cred)}
+                  text="continue_with"
+                  disabled={submitting}
+                />
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    margin: '12px 0 2px',
+                    fontSize: 12,
+                    opacity: 0.65,
+                  }}
+                >
+                  <span style={{ flex: 1, height: 1, background: 'currentColor', opacity: 0.25 }} />
+                  <span>ou crie com e-mail e senha</span>
+                  <span style={{ flex: 1, height: 1, background: 'currentColor', opacity: 0.25 }} />
+                </div>
+              </div>
+            ) : (
+              <p className="le-summary" style={{ marginBottom: 12 }}>
+                Conta Google conectada (<strong>{googlePending.email}</strong>). Confirme seu nome
+                e WhatsApp para liberar 15 dias grátis:
+              </p>
+            )}
+
             <div className="le-form-fields">
               <input
                 type="text"
@@ -894,44 +983,48 @@ export default function LandingChat() {
                 disabled={submitting}
                 autoFocus
               />
-              <input
-                type="email"
-                autoComplete="email"
-                placeholder="Seu melhor e-mail"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                disabled={submitting}
-              />
-              <div className="le-pass">
-                <input
-                  type={showPass ? 'text' : 'password'}
-                  autoComplete="new-password"
-                  placeholder="Crie uma senha (mín. 6 caracteres)"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  disabled={submitting}
-                />
-                <button
-                  type="button"
-                  className="le-pass__toggle"
-                  aria-label={showPass ? 'Ocultar senha' : 'Mostrar senha'}
-                  onClick={() => setShowPass((v) => !v)}
-                >
-                  {showPass ? (
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
-                      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
-                      <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
-                      <line x1="1" y1="1" x2="23" y2="23" />
-                    </svg>
-                  ) : (
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z" />
-                      <circle cx="12" cy="12" r="3" />
-                    </svg>
-                  )}
-                </button>
-              </div>
+              {!googlePending && (
+                <>
+                  <input
+                    type="email"
+                    autoComplete="email"
+                    placeholder="Seu melhor e-mail"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    disabled={submitting}
+                  />
+                  <div className="le-pass">
+                    <input
+                      type={showPass ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      placeholder="Crie uma senha (mín. 6 caracteres)"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      disabled={submitting}
+                    />
+                    <button
+                      type="button"
+                      className="le-pass__toggle"
+                      aria-label={showPass ? 'Ocultar senha' : 'Mostrar senha'}
+                      onClick={() => setShowPass((v) => !v)}
+                    >
+                      {showPass ? (
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                          <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                          <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+                          <line x1="1" y1="1" x2="23" y2="23" />
+                        </svg>
+                      ) : (
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z" />
+                          <circle cx="12" cy="12" r="3" />
+                        </svg>
+                      )}
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
 
             {modalError && (

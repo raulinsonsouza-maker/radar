@@ -12,17 +12,21 @@ import {
   fetchMe,
   getStoredUser,
   getToken,
+  googleAuthRequest,
   loginRequest,
   logoutRequest,
   setSession,
   verifyMfaRequest,
   type AuthUser,
+  type GoogleAuthPayload,
+  type GoogleAuthResult,
 } from '../api'
 
 type AuthContextValue = {
   user: AuthUser | null
   loading: boolean
   login: (email: string, password: string) => Promise<AuthUser | { mfa_required: true; mfa_token: string }>
+  loginWithGoogle: (payload: GoogleAuthPayload) => Promise<GoogleAuthResult>
   verifyMfa: (mfaToken: string, code: string) => Promise<AuthUser>
   logout: () => Promise<void>
   refresh: () => Promise<void>
@@ -68,6 +72,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return data.user
   }, [])
 
+  const loginWithGoogle = useCallback(async (payload: GoogleAuthPayload) => {
+    const data = await googleAuthRequest(payload)
+    if ('access_token' in data && data.access_token) {
+      setSession(data.access_token, data.user)
+      try { sessionStorage.removeItem('radar.trialBannerDismissed') } catch {}
+      setUser(data.user)
+    }
+    return data
+  }, [])
+
   const verifyMfa = useCallback(async (mfaToken: string, code: string) => {
     const data = await verifyMfaRequest(mfaToken, code)
     setSession(data.access_token, data.user)
@@ -84,8 +98,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const value = useMemo(
-    () => ({ user, loading, login, verifyMfa, logout, refresh }),
-    [user, loading, login, verifyMfa, logout, refresh],
+    () => ({ user, loading, login, loginWithGoogle, verifyMfa, logout, refresh }),
+    [user, loading, login, loginWithGoogle, verifyMfa, logout, refresh],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
