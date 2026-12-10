@@ -336,16 +336,17 @@
 /* Chips */
 .lc-chips {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 9px;
 }
 
 .lc-chip {
+  width: 100%;
   background: #ffffff;
   color: var(--lc-ink);
   border: 1.5px solid #cfd6cc;
   border-radius: 12px;
-  padding: 11px 15px;
+  padding: 12px 16px;
   font: inherit;
   font-size: 14px;
   font-weight: 500;
