@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import re
+import time
 from functools import lru_cache
 from typing import Any, Optional
 
@@ -1022,6 +1023,7 @@ def auth_google(payload: GoogleAuthRequest, request: Request):
     from app import billing as billing_mod
     from app import mercadopago as mp_mod
     from app.attribution import build_origem
+    from app.auth import hash_password
 
     ip = client_ip(request)
     limiter.check(f"google:ip:{ip}", limit=30, window_sec=60)
@@ -1062,7 +1064,7 @@ def auth_google(payload: GoogleAuthRequest, request: Request):
         if user.get("role") == "admin" and user.get("mfa_enabled"):
             return {
                 "mfa_required": True,
-                "mfa_token": create_mfa_token(int(user["id"])),
+                "mfa_token": create_mfa_pending_token(user),
                 "token_type": "bearer",
             }
         with get_conn() as conn, conn.cursor() as cur:
@@ -1090,7 +1092,7 @@ def auth_google(payload: GoogleAuthRequest, request: Request):
         }
 
     final_name = (payload.nome or google_name).strip() or email.split("@")[0]
-    trial_days = billing_mod.get_trial_days()
+    trial_days = mp_mod.trial_days()
     expires = datetime.now(timezone.utc) + timedelta(days=trial_days)
     canal, detalhe = build_origem(
         payload.attribution,
