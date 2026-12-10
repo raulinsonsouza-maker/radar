@@ -15,7 +15,6 @@ import {
   nomeUf,
   saveFilters,
   searchMunicipios,
-  whatsappUrl,
   type Filters,
   type MetaResponse,
   type Prospecto,
@@ -664,9 +663,19 @@ export default function ProspectosBruno() {
 
   return (
     <div className="prospectos-bruno">
-      <section className="app-page-head">
-        <div>
-          <h1>Encontre empresas para prospectar</h1>
+      <form className="market-command market-command--clean" aria-label="Comando de pesquisa" onSubmit={explore}>
+        <div className="market-command__query">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="11" cy="11" r="6" />
+            <path d="m16 16 4 4" />
+          </svg>
+          <input
+            type="search"
+            placeholder="Digite um segmento, atividade ou nome de empresa"
+            aria-label="Segmento ou empresa"
+            value={commandQuery}
+            onChange={(e) => setCommandQuery(e.target.value)}
+          />
         </div>
         {activeChips.length > 0 && (
           <div className="vf-active-wrap">
@@ -682,8 +691,8 @@ export default function ProspectosBruno() {
               </svg>
               <span>
                 {activeChips.length === 1
-                  ? '1 filtro ativo'
-                  : `${activeChips.length} filtros ativos`}
+                  ? '1 filtro'
+                  : `${activeChips.length} filtros`}
               </span>
             </button>
             {activeDrawerOpen && (
@@ -713,29 +722,6 @@ export default function ProspectosBruno() {
             )}
           </div>
         )}
-      </section>
-
-      <form className="market-command" aria-label="Comando de pesquisa" onSubmit={explore}>
-        <div className="market-command__status">
-          <span className="pulse-dot" />
-          <div>
-            <small>BUSCA ATIVA</small>
-            <b>{loading ? 'Consultando…' : 'Empresas em operação'}</b>
-          </div>
-        </div>
-        <div className="market-command__query">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="11" cy="11" r="6" />
-            <path d="m16 16 4 4" />
-          </svg>
-          <input
-            type="search"
-            placeholder="Digite um segmento, atividade ou nome de empresa"
-            aria-label="Segmento ou empresa"
-            value={commandQuery}
-            onChange={(e) => setCommandQuery(e.target.value)}
-          />
-        </div>
         <button className="app-button app-button--amber" type="submit" disabled={loading}>
           {loading ? 'Buscando…' : 'Buscar'}
           <span>↗</span>
@@ -936,9 +922,15 @@ export default function ProspectosBruno() {
 
                 <div className="vf-step__foot">
                   <span className="vf-step__hint">
-                    {filters.ufs.length === 0 && filters.municipios.length === 0
-                      ? 'Todo o Brasil'
-                      : `${filters.ufs.length} UF(s) · ${filters.municipios.length} cidade(s)`}
+                    {(() => {
+                      const parts: string[] = []
+                      if (filters.ufs.length === 1) parts.push('1 estado')
+                      else if (filters.ufs.length > 1) parts.push(`${filters.ufs.length} estados`)
+                      if (filters.municipios.length === 1) parts.push('1 cidade')
+                      else if (filters.municipios.length > 1)
+                        parts.push(`${filters.municipios.length} cidades`)
+                      return parts.length ? parts.join(' · ') : 'Brasil todo'
+                    })()}
                   </span>
                   <button
                     type="button"
@@ -1400,7 +1392,6 @@ export default function ProspectosBruno() {
                         <th>SEGMENTO</th>
                         <th>LOCALIZAÇÃO</th>
                         <th>PORTE</th>
-                        <th>CONTATO</th>
                         <th></th>
                       </tr>
                     </thead>
@@ -1408,7 +1399,6 @@ export default function ProspectosBruno() {
                       {items.map((item) => {
                         const name = item.nome_fantasia || item.razao_social || '—'
                         const isOpen = expanded === item.cnpj
-                        const wa = whatsappUrl(item.telefone) || whatsappUrl(item.telefone_2)
                         const leadId = crmLeadIdFor(item)
                         const saving = !!crmSaving[item.cnpj]
                         return (
@@ -1453,22 +1443,6 @@ export default function ProspectosBruno() {
                                 <span className="size-tag">{porteTag(item)}</span>
                               </td>
                               <td>
-                                <div className="contact-icons">
-                                  <i
-                                    className={item.telefone || item.telefone_2 ? 'is-on' : undefined}
-                                    title="Telefone"
-                                  >
-                                    T
-                                  </i>
-                                  <i className={item.email ? 'is-on' : undefined} title="E-mail">
-                                    E
-                                  </i>
-                                  <i className={wa ? 'is-on' : undefined} title="WhatsApp">
-                                    W
-                                  </i>
-                                </div>
-                              </td>
-                              <td>
                                 <div className="row-actions">
                                   {leadId ? (
                                     <a
@@ -1494,8 +1468,9 @@ export default function ProspectosBruno() {
                                     </button>
                                   )}
                                   <button
-                                    className="row-more"
+                                    className={`row-more row-more--chevron ${isOpen ? 'is-open' : ''}`}
                                     type="button"
+                                    title={isOpen ? 'Fechar detalhes' : 'Ver detalhes'}
                                     aria-label={isOpen ? 'Fechar detalhes' : 'Ver detalhes'}
                                     aria-expanded={isOpen}
                                     onClick={(e) => {
@@ -1503,14 +1478,16 @@ export default function ProspectosBruno() {
                                       void toggleExpand(item)
                                     }}
                                   >
-                                    {isOpen ? '−' : '+'}
+                                    <svg viewBox="0 0 16 16" aria-hidden="true">
+                                      <path d="m4 6 4 4 4-4" />
+                                    </svg>
                                   </button>
                                 </div>
                               </td>
                             </tr>
                             {isOpen && (
                               <tr className="bruno-row-detail">
-                                <td colSpan={6}>
+                                <td colSpan={5}>
                                   <div
                                     className="bruno-lead-card"
                                     onClick={(e) => e.stopPropagation()}

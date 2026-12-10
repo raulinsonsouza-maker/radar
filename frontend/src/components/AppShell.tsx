@@ -85,7 +85,7 @@ export function AppShell() {
             <span className="bruno-brand__name">Symbius</span>
             <span className="bruno-brand__product">Radar</span>
           </Link>
-          <span className="bruno-topbar__context">Inteligência de mercado</span>
+          <span className="bruno-topbar__context">Encontre empresas para prospectar</span>
         </div>
 
         <div className="bruno-topbar__actions">

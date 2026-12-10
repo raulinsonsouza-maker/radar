@@ -5691,3 +5691,68 @@ html[data-theme="light"] .multi-pick-option:hover {
     right: auto;
   }
 }
+
+/* ============================================================================
+   TOPBAR COM TÍTULO PRINCIPAL, BARRA DE COMANDO UNIFICADA E CHEVRON DE LINHA
+   ============================================================================ */
+.ui-bruno .bruno-topbar__context {
+  text-transform: none !important;
+  letter-spacing: -0.01em !important;
+  font-size: 14.5px !important;
+  font-weight: 600 !important;
+  color: var(--text-strong, #f0f1ed) !important;
+}
+
+.ui-bruno .prospectos-bruno {
+  padding-top: 14px;
+}
+
+.ui-bruno .market-command.market-command--clean {
+  display: flex !important;
+  align-items: center;
+  gap: 10px;
+  grid-template-columns: none !important;
+  margin-top: 0;
+  margin-bottom: 16px;
+}
+
+.ui-bruno .market-command.market-command--clean .market-command__query {
+  flex: 1;
+  min-width: 0;
+  margin-left: 0 !important;
+}
+
+.ui-bruno .row-more--chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ui-bruno .row-more--chevron svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.16s ease;
+}
+
+.ui-bruno .row-more--chevron.is-open svg {
+  transform: rotate(180deg);
+}
+
+@media (max-width: 620px) {
+  .ui-bruno .market-command.market-command--clean {
+    flex-wrap: wrap;
+  }
+
+  .ui-bruno .market-command.market-command--clean .market-command__query {
+    flex: 1 0 100%;
+  }
+
+  .ui-bruno .market-command.market-command--clean .vf-active-wrap {
+    flex: 1;
+  }
+}
