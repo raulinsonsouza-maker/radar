@@ -1,13 +1,17 @@
 import { Fragment, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import {
   clearSavedFilters,
+  createCrmLead,
+  CrmConflictError,
   defaultFilters,
+  downloadProspectosCsv,
   fetchMeta,
   fetchProspectos,
   fetchSocios,
   formatCnpj,
   formatPorte,
   loadSavedFilters,
+  lookupCrmLeads,
   nomeUf,
   saveFilters,
   searchMunicipios,
@@ -18,7 +22,9 @@ import {
   type Prospecto,
   type Socio,
 } from '../api'
+import { useAuth } from '../auth/AuthContext'
 import { MultiPick } from '../components/MultiPick'
+import { SuggestPick } from '../components/SuggestPick'
 import { ProspectResultCardB } from '../components/prospectCards'
 
 const AVATAR_TONES = [
@@ -83,6 +89,9 @@ function FilterGroup({
 }
 
 export default function ProspectosBruno() {
+  const { user } = useAuth()
+  const canExport =
+    user?.role === 'admin' || user?.email?.trim().toLowerCase() === 'raul@symbius.com.br'
   const [filters, setFilters] = useState<Filters>(() => loadSavedFilters())
   const [meta, setMeta] = useState<MetaResponse | null>(null)
   const [items, setItems] = useState<Prospecto[]>([])
@@ -102,30 +111,20 @@ export default function ProspectosBruno() {
     maturidade: false,
   })
   const [expanded, setExpanded] = useState<string | null>(null)
+  const [filtersOpen, setFiltersOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth > 900 : true,
+  )
   const [sociosOpen, setSociosOpen] = useState<Record<string, boolean>>({})
   const [sociosCache, setSociosCache] = useState<Record<string, Socio[]>>({})
   const [sociosLoading, setSociosLoading] = useState<Record<string, boolean>>({})
   const [sociosError, setSociosError] = useState<Record<string, string>>({})
+  const [exporting, setExporting] = useState(false)
+  const [crmMap, setCrmMap] = useState<Record<string, number>>({})
+  const [crmSaving, setCrmSaving] = useState<Record<string, boolean>>({})
 
   useEffect(() => {
     fetchMeta()
-      .then((data) => {
-        setMeta(data)
-        const saved = loadSavedFilters()
-        if (saved.nicho) {
-          const pai = data.nichos.find((n) => n.slug === saved.nicho)
-          if (pai) setNichoQuery(pai.nome)
-        }
-        if (saved.subnicho) {
-          for (const n of data.nichos) {
-            const filho = n.filhos.find((f) => f.slug === saved.subnicho)
-            if (filho) {
-              setSubnichoQuery(filho.nome)
-              break
-            }
-          }
-        }
-      })
+      .then((data) => setMeta(data))
       .catch((err) => {
         setError(err.message || 'Falha ao carregar metadados')
       })
@@ -140,21 +139,49 @@ export default function ProspectosBruno() {
     [total, filters.page_size],
   )
 
-  const nichoAtual = useMemo(
-    () => (meta?.nichos || []).find((n) => n.slug === filters.nicho) || null,
+  const nichosSelecionados = useMemo(
+    () => (meta?.nichos || []).filter((n) => filters.nicho.includes(n.slug)),
     [meta, filters.nicho],
   )
 
-  const subnichosFiltrados = useMemo(() => {
-    const filhos = nichoAtual?.filhos || []
-    const q = subnichoQuery.trim().toLowerCase()
-    if (!q || (filters.subnicho && filhos.some((f) => f.slug === filters.subnicho && f.nome.toLowerCase() === q))) {
-      return filhos
+  const subnichoOptions = useMemo(() => {
+    const map = new Map<string, { value: string; label: string; hint?: string }>()
+    for (const n of nichosSelecionados) {
+      for (const f of n.filhos || []) {
+        map.set(f.slug, { value: f.slug, label: f.nome, hint: n.nome })
+      }
     }
-    return filhos.filter(
-      (f) => f.nome.toLowerCase().includes(q) || f.slug.toLowerCase().includes(q),
+    return [...map.values()]
+  }, [nichosSelecionados])
+
+  const subnichosFiltrados = useMemo(() => {
+    const q = subnichoQuery.trim().toLowerCase()
+    if (!q) return subnichoOptions
+    return subnichoOptions.filter(
+      (f) =>
+        f.label.toLowerCase().includes(q) ||
+        f.value.toLowerCase().includes(q) ||
+        (f.hint || '').toLowerCase().includes(q),
     )
-  }, [nichoAtual, subnichoQuery, filters.subnicho])
+  }, [subnichoOptions, subnichoQuery])
+
+  const nichoSelectedOptions = useMemo(
+    () =>
+      filters.nicho.map((slug) => {
+        const hit = (meta?.nichos || []).find((n) => n.slug === slug)
+        return { value: slug, label: hit?.nome || slug }
+      }),
+    [filters.nicho, meta],
+  )
+
+  const subnichoSelectedOptions = useMemo(
+    () =>
+      filters.subnicho.map((slug) => {
+        const hit = subnichoOptions.find((f) => f.value === slug)
+        return { value: slug, label: hit?.label || slug, hint: hit?.hint }
+      }),
+    [filters.subnicho, subnichoOptions],
+  )
 
   const ufOptions = useMemo(() => {
     const list = meta?.ufs?.length ? meta.ufs : Object.keys(UF_NOMES)
@@ -178,9 +205,10 @@ export default function ProspectosBruno() {
     let n = 0
     if (filters.ufs.length) n += 1
     if (filters.municipios.length) n += 1
-    if (filters.nicho) n += 1
-    if (filters.subnicho) n += 1
+    if (filters.nicho.length) n += 1
+    if (filters.subnicho.length) n += 1
     if (filters.porte) n += 1
+    if (filters.natureza_grupo && filters.natureza_grupo !== 'none') n += 1
     if (filters.tem_telefone) n += 1
     if (filters.tem_email) n += 1
     if (filters.tem_socio_admin) n += 1
@@ -220,16 +248,67 @@ export default function ProspectosBruno() {
     try {
       const data = await fetchProspectos(next)
       setItems(data.items)
-      setTotal(data.total)
+      setTotal(
+        Math.max(
+          data.total,
+          (Math.max(1, filters.page) - 1) * filters.page_size + data.items.length,
+        ),
+      )
       setTotalIsCapped(!!data.total_is_capped)
+      if (typeof window !== 'undefined' && window.matchMedia('(max-width: 900px)').matches) {
+        setFiltersOpen(false)
+      }
+      const cnpjs = data.items.map((i) => i.cnpj).filter(Boolean)
+      if (cnpjs.length) {
+        try {
+          const map = await lookupCrmLeads(cnpjs)
+          setCrmMap(map)
+        } catch {
+          setCrmMap({})
+        }
+      } else {
+        setCrmMap({})
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro na busca')
       setItems([])
       setTotal(0)
       setTotalIsCapped(false)
+      setCrmMap({})
     } finally {
       setLoading(false)
     }
+  }
+
+  async function saveToCrm(item: Prospecto) {
+    const key = item.cnpj
+    if (!key || crmSaving[key] || crmMap[key]) return
+    setCrmSaving((prev) => ({ ...prev, [key]: true }))
+    try {
+      const lead = await createCrmLead(key)
+      setCrmMap((prev) => ({ ...prev, [key.replace(/\D/g, '').padStart(14, '0')]: lead.id, [key]: lead.id }))
+    } catch (err) {
+      if (err instanceof CrmConflictError) {
+        setCrmMap((prev) => ({
+          ...prev,
+          [key.replace(/\D/g, '').padStart(14, '0')]: err.leadId,
+          [key]: err.leadId,
+        }))
+      } else {
+        setError(err instanceof Error ? err.message : 'Falha ao salvar no CRM')
+      }
+    } finally {
+      setCrmSaving((prev) => {
+        const next = { ...prev }
+        delete next[key]
+        return next
+      })
+    }
+  }
+
+  function crmLeadIdFor(item: Prospecto): number | undefined {
+    const digits = item.cnpj.replace(/\D/g, '').padStart(14, '0')
+    return crmMap[digits] ?? crmMap[item.cnpj]
   }
 
   function update<K extends keyof Filters>(key: K, value: Filters[K]) {
@@ -260,26 +339,33 @@ export default function ProspectosBruno() {
     setTotalIsCapped(false)
     setSearched(false)
     setExpanded(null)
+    setFiltersOpen(true)
+    setCrmMap({})
   }
 
-  function setNichoFromText(text: string) {
-    setNichoQuery(text)
-    const match = (meta?.nichos || []).find((n) => n.nome === text || n.slug === text)
-    if (match) {
-      update('nicho', match.slug)
-      update('subnicho', '')
-      setSubnichoQuery('')
-      return
-    }
-    if (!text.trim()) {
-      update('nicho', '')
-      update('subnicho', '')
-      setSubnichoQuery('')
-    } else if (filters.nicho && nichoAtual && text !== nichoAtual.nome) {
-      update('nicho', '')
-      update('subnicho', '')
-      setSubnichoQuery('')
-    }
+  function toggleNicho(slug: string) {
+    const next = filters.nicho.includes(slug)
+      ? filters.nicho.filter((s) => s !== slug)
+      : [...filters.nicho, slug]
+    // Remove subnichos órfãos quando um pai é removido
+    const allowedParents = new Set(next)
+    const allowedSubs = filters.subnicho.filter((sub) => {
+      for (const n of meta?.nichos || []) {
+        if (!allowedParents.has(n.slug)) continue
+        if (n.filhos.some((f) => f.slug === sub)) return true
+      }
+      return false
+    })
+    setFilters((prev) => ({ ...prev, nicho: next, subnicho: allowedSubs, page: 1 }))
+    setNichoQuery('')
+  }
+
+  function toggleSubnicho(slug: string) {
+    const next = filters.subnicho.includes(slug)
+      ? filters.subnicho.filter((s) => s !== slug)
+      : [...filters.subnicho, slug]
+    update('subnicho', next)
+    setSubnichoQuery('')
   }
 
   async function toggleExpand(item: Prospecto) {
@@ -310,11 +396,49 @@ export default function ProspectosBruno() {
     }
   }
 
-  function toggleSocios(cnpj: string) {
-    setSociosOpen((prev) => ({ ...prev, [cnpj]: !prev[cnpj] }))
+  async function toggleSocios(cnpj: string) {
+    const opening = !sociosOpen[cnpj]
+    setSociosOpen((prev) => ({ ...prev, [cnpj]: opening }))
+    if (!opening) return
+    if (sociosCache[cnpj] || sociosLoading[cnpj]) return
+    setSociosLoading((prev) => ({ ...prev, [cnpj]: true }))
+    setSociosError((prev) => {
+      const next = { ...prev }
+      delete next[cnpj]
+      return next
+    })
+    try {
+      const rows = await fetchSocios(cnpj)
+      setSociosCache((prev) => ({ ...prev, [cnpj]: rows }))
+    } catch (err) {
+      setSociosError((prev) => ({
+        ...prev,
+        [cnpj]: err instanceof Error ? err.message : 'Falha ao carregar sócios',
+      }))
+    } finally {
+      setSociosLoading((prev) => ({ ...prev, [cnpj]: false }))
+    }
   }
 
+  const naturezaLabel =
+    filters.natureza_grupo === 'alta'
+      ? 'Privadas (alta)'
+      : filters.natureza_grupo === 'permitidas'
+        ? 'Privadas + especiais'
+        : filters.natureza_grupo === 'opcional'
+          ? 'Só especiais'
+          : filters.natureza_grupo
+            ? 'Natureza filtrada'
+            : 'Qualquer natureza'
+
   const activeChips: { key: string; label: string; clear: () => void }[] = []
+  if (filters.natureza_grupo) {
+    activeChips.push({
+      key: 'natureza',
+      label: naturezaLabel,
+      clear: () => update('natureza_grupo', ''),
+    })
+  }
   if (filters.tem_telefone) {
     activeChips.push({
       key: 'tel',
@@ -327,6 +451,13 @@ export default function ProspectosBruno() {
       key: 'email',
       label: 'Com e-mail',
       clear: () => update('tem_email', false),
+    })
+  }
+  if (filters.tem_socio_admin) {
+    activeChips.push({
+      key: 'socio',
+      label: 'Sócio-admin',
+      clear: () => update('tem_socio_admin', false),
     })
   }
   if (filters.matriz_apenas) {
@@ -350,30 +481,47 @@ export default function ProspectosBruno() {
       clear: () => update('ufs', filters.ufs.filter((x) => x !== uf)),
     })
   }
-  if (filters.nicho && nichoAtual) {
+  for (const mun of filters.municipios) {
     activeChips.push({
-      key: 'nicho',
-      label: nichoAtual.nome,
-      clear: () => {
-        update('nicho', '')
-        update('subnicho', '')
-        setNichoQuery('')
-        setSubnichoQuery('')
-      },
+      key: `mun-${mun}`,
+      label: `Cidade ${mun}`,
+      clear: () => update('municipios', filters.municipios.filter((x) => x !== mun)),
     })
   }
-  if (filters.subnicho && nichoAtual) {
-    const sub = nichoAtual.filhos.find((f) => f.slug === filters.subnicho)
-    if (sub) {
-      activeChips.push({
-        key: 'subnicho',
-        label: sub.nome,
-        clear: () => {
-          update('subnicho', '')
-          setSubnichoQuery('')
-        },
-      })
-    }
+  for (const n of nichosSelecionados) {
+    activeChips.push({
+      key: `nicho-${n.slug}`,
+      label: n.nome,
+      clear: () => toggleNicho(n.slug),
+    })
+  }
+  for (const sub of subnichoSelectedOptions) {
+    activeChips.push({
+      key: `subnicho-${sub.value}`,
+      label: sub.label,
+      clear: () => toggleSubnicho(sub.value),
+    })
+  }
+  if (filters.cnae) {
+    activeChips.push({
+      key: 'cnae',
+      label: `CNAE ${filters.cnae}`,
+      clear: () => update('cnae', ''),
+    })
+  }
+  if (filters.idade_min) {
+    activeChips.push({
+      key: 'idade',
+      label: `Idade ≥ ${filters.idade_min}a`,
+      clear: () => update('idade_min', ''),
+    })
+  }
+  if (filters.capital_min) {
+    activeChips.push({
+      key: 'capital',
+      label: `Capital ≥ ${filters.capital_min}`,
+      clear: () => update('capital_min', ''),
+    })
   }
 
   const pageButtons = useMemo(() => {
@@ -448,15 +596,31 @@ export default function ProspectosBruno() {
       {error && <div className="bruno-banner-error">{error}</div>}
 
       <div className="workspace-grid">
-        <aside className="filter-panel" aria-label="Filtros da busca">
+        <aside
+          className={`filter-panel ${filtersOpen ? 'is-open' : 'is-collapsed'}`}
+          aria-label="Filtros da busca"
+        >
           <div className="filter-panel__head">
             <div>
               <small>CONSTRUTOR DE MERCADO</small>
               <h2>Refine os sinais</h2>
             </div>
-            <span className="filter-count">{activeFilterCount}</span>
+            <div className="filter-panel__head-right">
+              <span className="filter-count">{activeFilterCount}</span>
+              <button
+                type="button"
+                className="filter-panel__collapse"
+                aria-expanded={filtersOpen}
+                aria-controls="filter-panel-body"
+                onClick={() => setFiltersOpen((v) => !v)}
+              >
+                {filtersOpen ? 'Ocultar' : 'Filtros'}
+              </button>
+            </div>
           </div>
 
+          <div className="filter-panel__body" id="filter-panel-body">
+          <div className="filter-panel__scroll">
           <FilterGroup
             index="01"
             title="Localização"
@@ -486,63 +650,38 @@ export default function ProspectosBruno() {
             open={openGroups.perfil}
             onToggle={() => setOpenGroups((g) => ({ ...g, perfil: !g.perfil }))}
           >
-            <label className="field-label" htmlFor="bruno-nicho">
-              Nicho ou atividade
-            </label>
-            <div className="field-with-icon">
-              <svg viewBox="0 0 20 20" aria-hidden="true">
-                <circle cx="10" cy="10" r="6" />
-                <path d="M10 4v12M4 10h12" />
-              </svg>
-              <input
-                id="bruno-nicho"
-                type="text"
-                list="bruno-nichos"
-                placeholder="Ex.: Tecnologia, saúde..."
-                value={filters.nicho && nichoAtual ? nichoAtual.nome : nichoQuery}
-                onChange={(e) => setNichoFromText(e.target.value)}
-              />
-              <datalist id="bruno-nichos">
-                {(meta?.nichos || []).map((n) => (
-                  <option key={n.slug} value={n.nome} />
-                ))}
-              </datalist>
-            </div>
-            <label className="field-label" htmlFor="bruno-subnicho">
-              Subnicho
-            </label>
-            <div className="field-with-icon">
-              <svg viewBox="0 0 20 20" aria-hidden="true">
-                <circle cx="10" cy="10" r="6" />
-                <path d="M10 4v12M4 10h12" />
-              </svg>
-              <input
-                id="bruno-subnicho"
-                type="text"
-                list="bruno-subnichos"
-                placeholder={filters.nicho ? 'Todos ou refine…' : 'Primeiro escolha o nicho'}
-                value={
-                  filters.subnicho
-                    ? nichoAtual?.filhos.find((f) => f.slug === filters.subnicho)?.nome ||
-                      subnichoQuery
-                    : subnichoQuery
-                }
-                disabled={!filters.nicho}
-                onChange={(e) => {
-                  const text = e.target.value
-                  setSubnichoQuery(text)
-                  const match = (nichoAtual?.filhos || []).find(
-                    (f) => f.nome === text || f.slug === text,
-                  )
-                  update('subnicho', match ? match.slug : '')
-                }}
-              />
-              <datalist id="bruno-subnichos">
-                {subnichosFiltrados.map((f) => (
-                  <option key={f.slug} value={f.nome} />
-                ))}
-              </datalist>
-            </div>
+            <SuggestPick
+              id="bruno-nicho"
+              label="Nicho ou atividade"
+              placeholder="Ex.: Tecnologia, saúde..."
+              multi
+              values={filters.nicho}
+              selectedOptions={nichoSelectedOptions}
+              displayValue={nichoQuery}
+              options={(meta?.nichos || []).map((n) => ({
+                value: n.slug,
+                label: n.nome,
+              }))}
+              onQueryChange={setNichoQuery}
+              onToggle={(opt) => toggleNicho(opt.value)}
+              onRemove={(slug) => toggleNicho(slug)}
+            />
+            <SuggestPick
+              id="bruno-subnicho"
+              label="Subnicho"
+              placeholder={
+                filters.nicho.length ? 'Todos ou refine…' : 'Primeiro escolha o nicho'
+              }
+              multi
+              values={filters.subnicho}
+              selectedOptions={subnichoSelectedOptions}
+              displayValue={subnichoQuery}
+              disabled={!filters.nicho.length}
+              options={subnichosFiltrados}
+              onQueryChange={setSubnichoQuery}
+              onToggle={(opt) => toggleSubnicho(opt.value)}
+              onRemove={(slug) => toggleSubnicho(slug)}
+            />
             <fieldset className="size-options">
               <legend>Porte</legend>
               <label>
@@ -582,6 +721,25 @@ export default function ProspectosBruno() {
                 <span>Média+</span>
               </label>
             </fieldset>
+            <label className="field-label" htmlFor="bruno-natureza">
+              Natureza jurídica
+            </label>
+            <div className="select-wrap">
+              <select
+                id="bruno-natureza"
+                value={filters.natureza_grupo || 'none'}
+                onChange={(e) => {
+                  const v = e.target.value
+                  update('natureza_grupo', v === 'none' ? '' : v)
+                  update('natureza', '')
+                }}
+              >
+                <option value="alta">Empresas privadas (alta)</option>
+                <option value="permitidas">Privadas + especiais</option>
+                <option value="opcional">Só especiais</option>
+                <option value="none">Qualquer natureza</option>
+              </select>
+            </div>
           </FilterGroup>
 
           <FilterGroup
@@ -644,25 +802,21 @@ export default function ProspectosBruno() {
             open={openGroups.cadastro}
             onToggle={() => setOpenGroups((g) => ({ ...g, cadastro: !g.cadastro }))}
           >
-            <label className="field-label" htmlFor="bruno-cnae">
-              CNAE específico
-            </label>
-            <input
-              className="app-field"
+            <SuggestPick
               id="bruno-cnae"
-              type="text"
-              list="bruno-cnaes"
+              label="CNAE específico"
               placeholder="Código ou descrição"
               value={filters.cnae}
-              onChange={(e) => update('cnae', e.target.value)}
+              displayValue={filters.cnae}
+              minQuery={1}
+              options={(meta?.cnaes || []).slice(0, 400).map((c) => ({
+                value: c.codigo,
+                label: c.codigo,
+                hint: c.descricao,
+              }))}
+              onQueryChange={(text) => update('cnae', text)}
+              onPick={(opt) => update('cnae', opt?.value || '')}
             />
-            <datalist id="bruno-cnaes">
-              {(meta?.cnaes || []).slice(0, 200).map((c) => (
-                <option key={c.codigo} value={c.codigo}>
-                  {c.descricao}
-                </option>
-              ))}
-            </datalist>
           </FilterGroup>
 
           <FilterGroup
@@ -677,7 +831,9 @@ export default function ProspectosBruno() {
                 <input
                   className="app-field"
                   type="number"
-                  placeholder="2 anos"
+                  min={0}
+                  max={200}
+                  placeholder="Ex.: 2"
                   value={filters.idade_min}
                   onChange={(e) => update('idade_min', e.target.value)}
                 />
@@ -687,13 +843,28 @@ export default function ProspectosBruno() {
                 <input
                   className="app-field"
                   type="text"
-                  placeholder="R$ 50.000"
+                  inputMode="decimal"
+                  placeholder="Ex.: 50.000"
                   value={filters.capital_min}
                   onChange={(e) => update('capital_min', e.target.value)}
                 />
               </label>
             </div>
           </FilterGroup>
+          </div>
+
+          <div className="filter-panel__actions">
+            <button
+              className="app-button app-button--amber filter-panel__search"
+              type="button"
+              disabled={loading}
+              onClick={() => explore()}
+            >
+              {loading ? 'Buscando…' : 'Buscar'}
+              <span>↗</span>
+            </button>
+          </div>
+          </div>
         </aside>
 
         <section className="results-area" aria-label="Resultados da busca">
@@ -708,11 +879,15 @@ export default function ProspectosBruno() {
                   {loading
                     ? '…'
                     : searched
-                      ? `${totalIsCapped ? '>' : ''}${total.toLocaleString('pt-BR')}`
+                      ? total.toLocaleString('pt-BR')
                       : '—'}
                 </strong>
               </div>
-              <small>Base ativa dentro dos critérios atuais</small>
+              <small>
+                {searched && totalIsCapped
+                  ? 'Estimativa da base ativa nos critérios atuais'
+                  : 'Base ativa dentro dos critérios atuais'}
+              </small>
             </article>
 
             <article className="metric-card">
@@ -782,6 +957,24 @@ export default function ProspectosBruno() {
                     : 'Defina os filtros e explore o mercado.'}
                 </p>
               </div>
+              {canExport && searched && items.length > 0 && (
+                <button
+                  type="button"
+                  className="app-button app-button--ghost results-export"
+                  disabled={exporting || loading}
+                  onClick={() => {
+                    setExporting(true)
+                    setError(null)
+                    void downloadProspectosCsv(filters)
+                      .catch((err) =>
+                        setError(err instanceof Error ? err.message : 'Falha ao exportar'),
+                      )
+                      .finally(() => setExporting(false))
+                  }}
+                >
+                  {exporting ? 'Gerando CSV…' : 'Exportar CSV'}
+                </button>
+              )}
             </div>
 
             {!searched && !loading && (
@@ -830,6 +1023,8 @@ export default function ProspectosBruno() {
                         const name = item.nome_fantasia || item.razao_social || '—'
                         const isOpen = expanded === item.cnpj
                         const wa = whatsappUrl(item.telefone) || whatsappUrl(item.telefone_2)
+                        const leadId = crmLeadIdFor(item)
+                        const saving = !!crmSaving[item.cnpj]
                         return (
                           <Fragment key={item.cnpj}>
                             <tr
@@ -888,18 +1083,43 @@ export default function ProspectosBruno() {
                                 </div>
                               </td>
                               <td>
-                                <button
-                                  className="row-more"
-                                  type="button"
-                                  aria-label={isOpen ? 'Fechar detalhes' : 'Ver detalhes'}
-                                  aria-expanded={isOpen}
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    void toggleExpand(item)
-                                  }}
-                                >
-                                  {isOpen ? '−' : '+'}
-                                </button>
+                                <div className="row-actions">
+                                  {leadId ? (
+                                    <a
+                                      className="crm-row-btn is-saved"
+                                      href={`/app/crm?lead=${leadId}`}
+                                      onClick={(e) => e.stopPropagation()}
+                                      title="Abrir no CRM"
+                                    >
+                                      CRM
+                                    </a>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className="crm-row-btn"
+                                      disabled={saving}
+                                      title="Salvar no CRM"
+                                      onClick={(e) => {
+                                        e.stopPropagation()
+                                        void saveToCrm(item)
+                                      }}
+                                    >
+                                      {saving ? '…' : '+ CRM'}
+                                    </button>
+                                  )}
+                                  <button
+                                    className="row-more"
+                                    type="button"
+                                    aria-label={isOpen ? 'Fechar detalhes' : 'Ver detalhes'}
+                                    aria-expanded={isOpen}
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      void toggleExpand(item)
+                                    }}
+                                  >
+                                    {isOpen ? '−' : '+'}
+                                  </button>
+                                </div>
                               </td>
                             </tr>
                             {isOpen && (
@@ -916,6 +1136,9 @@ export default function ProspectosBruno() {
                                       sociosError={sociosError[item.cnpj]}
                                       socios={sociosCache[item.cnpj]}
                                       onToggleSocios={() => toggleSocios(item.cnpj)}
+                                      crmLeadId={leadId}
+                                      crmSaving={saving}
+                                      onSaveCrm={() => void saveToCrm(item)}
                                     />
                                   </div>
                                 </td>
@@ -931,11 +1154,8 @@ export default function ProspectosBruno() {
                 <div className="results-footer">
                   <span>
                     Mostrando <b>{items.length}</b> de{' '}
-                    <b>
-                      {totalIsCapped ? '>' : ''}
-                      {total.toLocaleString('pt-BR')}
-                    </b>{' '}
-                    empresas
+                    <b>{total.toLocaleString('pt-BR')}</b> empresas
+                    {totalIsCapped ? ' (estimativa)' : ''}
                   </span>
                   {totalPages > 1 && (
                     <div className="pagination">

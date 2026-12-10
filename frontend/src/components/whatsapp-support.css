@@ -1,0 +1,45 @@
+.radar-wpp-fab {
+  position: fixed;
+  right: 22px;
+  bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  padding: 0;
+  border-radius: 50%;
+  background: #0b0c0b;
+  color: #e7a957;
+  border: 1.5px solid rgba(231, 169, 87, 0.55);
+  box-shadow: 0 12px 32px rgba(11, 12, 11, 0.36);
+  text-decoration: none;
+  transition: transform 0.18s ease, border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease, color 0.18s ease;
+}
+
+.radar-wpp-fab:hover {
+  transform: translateY(-2px);
+  background: #161816;
+  border-color: #e7a957;
+  color: #f0c887;
+  box-shadow: 0 16px 36px rgba(11, 12, 11, 0.45);
+}
+
+.radar-wpp-fab:focus-visible {
+  outline: 2px solid #e7a957;
+  outline-offset: 3px;
+}
+
+.radar-wpp-fab__icon {
+  display: grid;
+  place-items: center;
+}
+
+@media (max-width: 900px) {
+  .radar-wpp-fab {
+    right: 14px;
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+    width: 48px;
+    height: 48px;
+  }
+}

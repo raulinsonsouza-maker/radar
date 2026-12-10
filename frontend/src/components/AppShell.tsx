@@ -1,9 +1,26 @@
-import { Link, NavLink, Outlet } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
+import { Seo } from './Seo'
+import { ThemeToggle } from './ThemeToggle'
+import { WhatsAppSupport } from './WhatsAppSupport'
 import '../bruno.css'
+import '../pages/admin-billing.css'
 
 export function AppShell() {
   const { user, logout } = useAuth()
+  const navigate = useNavigate()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const daysLeft = user?.subscription?.days_left
+  const subStatus = user?.subscription?.status
+  const isTrialing = subStatus === 'trialing'
+  const showExpiryBanner =
+    user != null &&
+    user.role !== 'admin' &&
+    typeof daysLeft === 'number' &&
+    !user.subscription?.expired &&
+    (isTrialing || daysLeft <= 4)
 
   const initials = (user?.nome || 'U')
     .split(/\s+/)
@@ -12,8 +29,35 @@ export function AppShell() {
     .map((p) => p[0]?.toUpperCase() || '')
     .join('') || 'U'
 
+  useEffect(() => {
+    if (!menuOpen) return
+    const onDoc = (e: PointerEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false)
+    }
+    document.addEventListener('pointerdown', onDoc)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onDoc)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [menuOpen])
+
+  function handleLogout() {
+    setMenuOpen(false)
+    void logout().then(() => navigate('/login', { replace: true }))
+  }
+
   return (
     <div className="app-shell ui-bruno">
+      <Seo
+        title="Radar Symbius — área logada"
+        description="Área autenticada do Radar Symbius."
+        path="/app"
+        noindex
+      />
       <header className="bruno-topbar">
         <div className="bruno-topbar__left">
           <Link to="/app" className="bruno-brand" aria-label="Radar Symbius">
@@ -30,13 +74,42 @@ export function AppShell() {
         </div>
 
         <div className="bruno-topbar__actions">
-          <button type="button" className="bruno-profile" onClick={logout} title="Sair">
-            <span>{initials}</span>
-            <div>
-              <b>{user?.nome || 'Usuário'}</b>
-              <small>{user?.role === 'admin' ? 'Administrador' : 'Usuário'}</small>
-            </div>
-          </button>
+          <ThemeToggle />
+          <div className={`bruno-account ${menuOpen ? 'is-open' : ''}`} ref={menuRef}>
+            <button
+              type="button"
+              className="bruno-profile"
+              aria-label="Menu da conta"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((v) => !v)}
+            >
+              <span>{initials}</span>
+              <div>
+                <b>{user?.nome || 'Usuário'}</b>
+                <small>{user?.role === 'admin' ? 'Administrador' : 'Cliente'}</small>
+              </div>
+              <svg className="bruno-profile__caret" viewBox="0 0 12 12" aria-hidden="true">
+                <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
+              </svg>
+            </button>
+            {menuOpen && (
+              <div className="bruno-account-menu" role="menu">
+                <div className="bruno-account-menu__meta">
+                  <strong>{user?.nome || 'Usuário'}</strong>
+                  <span>{user?.email}</span>
+                </div>
+                <button
+                  type="button"
+                  className="bruno-account-menu__item"
+                  role="menuitem"
+                  onClick={handleLogout}
+                >
+                  Sair da conta
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
@@ -44,6 +117,7 @@ export function AppShell() {
         <nav>
           <NavLink
             to="/app"
+            end
             className={({ isActive }) => (isActive ? 'bruno-rail__active' : undefined)}
             title="Explorar mercado"
             aria-label="Explorar mercado"
@@ -53,6 +127,22 @@ export function AppShell() {
               <circle cx="12" cy="12" r="3" />
               <path d="M12 4V2M12 22v-2M4 12H2M22 12h-2" />
             </svg>
+            <span className="bruno-rail__label">Explorar</span>
+          </NavLink>
+          <NavLink
+            to="/app/crm"
+            className={({ isActive }) => (isActive ? 'bruno-rail__active' : undefined)}
+            title="CRM"
+            aria-label="CRM"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="3.5" width="18" height="17" rx="2" />
+              <path d="M9 3.5v17M15 3.5v17" />
+              <path d="M5.2 7.2h2.6M5.2 10.2h2.6" />
+              <path d="M11.2 7.2h2.6M11.2 10.2h2.6M11.2 13.2h2.6" />
+              <path d="M17.2 7.2h2.6" />
+            </svg>
+            <span className="bruno-rail__label">CRM</span>
           </NavLink>
           {user?.role === 'admin' && (
             <NavLink
@@ -65,14 +155,40 @@ export function AppShell() {
                 <circle cx="12" cy="12" r="3" />
                 <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21h-4v-.09A1.7 1.7 0 0 0 9 19.36a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.63 15a1.7 1.7 0 0 0-1.56-1.03H3v-4h.09A1.7 1.7 0 0 0 4.64 9a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.63h.01A1.7 1.7 0 0 0 10.03 3H14v.09A1.7 1.7 0 0 0 15 4.64a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.37 9v.01A1.7 1.7 0 0 0 21 10.03V14h-.09A1.7 1.7 0 0 0 19.4 15Z" />
               </svg>
+              <span className="bruno-rail__label">Admin</span>
             </NavLink>
           )}
         </nav>
       </aside>
 
       <div className="bruno-outlet">
+        {showExpiryBanner && (
+          <div className="banner bruno-trial-banner">
+            {isTrialing
+              ? `Restam ${daysLeft} dia(s) de teste.`
+              : `Seu acesso expira em ${daysLeft} dia(s).`}{' '}
+            <Link to="/checkout?renew=1">
+              {isTrialing ? 'Assinar agora' : 'Renovar agora'}
+            </Link>
+          </div>
+        )}
+        {user?.role === 'admin' && locationAdminNav()}
         <Outlet />
       </div>
+      <WhatsAppSupport context="app" />
     </div>
+  )
+}
+
+function locationAdminNav() {
+  return (
+    <nav className="admin-nav" aria-label="Admin">
+      <NavLink to="/admin" end>
+        Dashboard
+      </NavLink>
+      <NavLink to="/admin/usuarios">Usuários</NavLink>
+      <NavLink to="/admin/pagamentos">Pagamentos</NavLink>
+      <NavLink to="/admin/configuracoes">Configurações</NavLink>
+    </nav>
   )
 }
