@@ -4,6 +4,7 @@ import {
   getMetaClickIds,
   setMetaAdvancedMatching,
   trackEvent,
+  trackMetaViewContent,
   trackTrialStarted,
 } from '../analytics'
 import {
@@ -143,6 +144,10 @@ export default function LandingEstimate() {
 
   useEffect(() => {
     document.title = 'Radar Symbius — Estime seu mercado grátis'
+    trackMetaViewContent({
+      contentName: 'Estime seu mercado',
+      contentCategory: 'landing_estimate',
+    })
   }, [])
 
   const visibleSetores = useMemo(() => {
@@ -204,11 +209,16 @@ export default function LandingEstimate() {
 
   useEffect(() => {
     if (!modalOpen) return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !submitting) setModalOpen(false)
     }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    return () => {
+      document.body.style.overflow = prevOverflow
+      window.removeEventListener('keydown', onKey)
+    }
   }, [modalOpen, submitting])
 
   async function onSubmit(e: FormEvent) {

@@ -769,16 +769,27 @@
 .le-modal {
   position: relative;
   width: 100%;
-  max-width: 430px;
+  max-width: 440px;
+  max-height: 90dvh;
+  overflow-y: auto;
   background: #0b0c0b;
   color: #fafaf7;
   border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 18px;
-  padding: 26px 24px 24px;
+  border-radius: 20px;
+  padding: 28px 26px 26px;
   display: flex;
   flex-direction: column;
   gap: 16px;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+}
+
+.le-modal .le-result-card__top {
+  padding-right: 36px;
+}
+
+.le-modal .le-result-card__top h3 {
+  font-size: 21px;
+  line-height: 1.22;
 }
 
 .le-modal__close {
@@ -933,18 +944,33 @@
   }
 
   .le-modal-backdrop {
-    padding: 12px;
+    padding: 0;
     align-items: flex-end;
   }
 
   .le-modal {
-    max-height: 92dvh;
+    max-width: none;
+    max-height: 90dvh;
     overflow-y: auto;
-    padding: 22px 18px calc(20px + env(safe-area-inset-bottom, 0px));
-    border-radius: 18px;
+    padding: 22px 18px calc(22px + env(safe-area-inset-bottom, 0px));
+    border-radius: 22px 22px 0 0;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    gap: 14px;
+  }
+
+  .le-modal .le-result-card__top h3 {
+    font-size: 19px;
   }
 
   .le-form-fields input {
     font-size: 16px;
+    min-height: 48px;
+  }
+
+  .le-modal .le-cta {
+    min-height: 52px;
+    font-size: 15px;
   }
 }
