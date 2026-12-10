@@ -310,6 +310,7 @@ export default function LandingEstimate() {
   function enterPlatform() {
     saveFilters({
       ...defaultFilters,
+      setor: setor || '',
       ufs: selectedUfs,
       porte: porte || '',
     })

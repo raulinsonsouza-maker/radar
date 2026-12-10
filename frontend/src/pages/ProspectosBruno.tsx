@@ -15,7 +15,6 @@ import {
   nomeUf,
   saveFilters,
   searchMunicipios,
-  UF_NOMES,
   whatsappUrl,
   type Filters,
   type MetaResponse,
@@ -23,8 +22,11 @@ import {
   type Socio,
 } from '../api'
 import { useAuth } from '../auth/AuthContext'
+import { BrazilMap } from '../components/BrazilMap'
 import { MultiPick } from '../components/MultiPick'
+import { SectorIcon } from '../components/SectorIcon'
 import { SuggestPick } from '../components/SuggestPick'
+import { PORTES, REGIOES, SETORES } from '../components/marketEstimateShared'
 import { ProspectResultCardB } from '../components/prospectCards'
 
 const AVATAR_TONES = [
@@ -100,16 +102,16 @@ export default function ProspectosBruno() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [searched, setSearched] = useState(false)
+  const [setorQuery, setSetorQuery] = useState('')
   const [nichoQuery, setNichoQuery] = useState('')
   const [subnichoQuery, setSubnichoQuery] = useState('')
   const [commandQuery, setCommandQuery] = useState(() => loadSavedFilters().q)
   const [openGroups, setOpenGroups] = useState({
+    setor: true,
     loc: true,
-    perfil: true,
-    contato: false,
-    cadastro: false,
-    maturidade: false,
+    porte: true,
   })
+  const [advOpen, setAdvOpen] = useState(false)
   const [expanded, setExpanded] = useState<string | null>(null)
   const [filtersOpen, setFiltersOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth > 900 : true,
@@ -183,12 +185,39 @@ export default function ProspectosBruno() {
     [filters.subnicho, subnichoOptions],
   )
 
-  const ufOptions = useMemo(() => {
-    const list = meta?.ufs?.length ? meta.ufs : Object.keys(UF_NOMES)
-    return [...list]
-      .sort((a, b) => nomeUf(a).localeCompare(nomeUf(b), 'pt-BR'))
-      .map((uf) => ({ value: uf, label: nomeUf(uf), hint: uf }))
-  }, [meta])
+  const filteredSetores = useMemo(() => {
+    const q = setorQuery.trim().toLowerCase()
+    if (!q) return SETORES
+    return SETORES.filter(
+      (s) =>
+        s.nome.toLowerCase().includes(q) ||
+        s.slug.toLowerCase().includes(q),
+    )
+  }, [setorQuery])
+
+  const selectedSetorObj = useMemo(
+    () => SETORES.find((s) => s.slug === filters.setor) || null,
+    [filters.setor],
+  )
+
+  function toggleUf(uf: string) {
+    setFilters((prev) => ({
+      ...prev,
+      ufs: prev.ufs.includes(uf) ? prev.ufs.filter((u) => u !== uf) : [...prev.ufs, uf],
+    }))
+  }
+
+  function toggleRegiao(regUfs: readonly string[]) {
+    setFilters((prev) => {
+      const allSelected = regUfs.every((u) => prev.ufs.includes(u))
+      if (allSelected) {
+        return { ...prev, ufs: prev.ufs.filter((u) => !regUfs.includes(u)) }
+      }
+      const next = new Set(prev.ufs)
+      for (const u of regUfs) next.add(u)
+      return { ...prev, ufs: [...next] }
+    })
+  }
 
   const loadCityOptions = useMemo(() => {
     return async (query: string) => {
@@ -201,23 +230,33 @@ export default function ProspectosBruno() {
     }
   }, [filters.ufs])
 
-  const activeFilterCount = useMemo(() => {
+  const advancedActiveCount = useMemo(() => {
     let n = 0
-    if (filters.ufs.length) n += 1
-    if (filters.municipios.length) n += 1
+    if (filters.cnae) n += 1
     if (filters.nicho.length) n += 1
     if (filters.subnicho.length) n += 1
-    if (filters.porte) n += 1
-    if (filters.natureza_grupo && filters.natureza_grupo !== 'none') n += 1
-    if (filters.tem_telefone) n += 1
+    if (filters.tem_telefone !== defaultFilters.tem_telefone) n += 1
+    if (filters.tem_telefone_2) n += 1
     if (filters.tem_email) n += 1
     if (filters.tem_socio_admin) n += 1
-    if (filters.tem_telefone_2) n += 1
-    if (filters.cnae) n += 1
-    if (filters.idade_min || filters.capital_min) n += 1
-    if (filters.matriz_apenas) n += 1
+    if (filters.matriz_apenas !== defaultFilters.matriz_apenas) n += 1
+    if (filters.natureza_grupo !== defaultFilters.natureza_grupo) n += 1
+    if (filters.opcao_simples) n += 1
+    if (filters.data_inicio_de || filters.data_inicio_ate) n += 1
+    if (filters.idade_min || filters.idade_max) n += 1
+    if (filters.capital_min || filters.capital_max) n += 1
     return n
   }, [filters])
+
+  const activeFilterCount = useMemo(() => {
+    let n = advancedActiveCount
+    if (filters.setor) n += 1
+    if (filters.ufs.length) n += 1
+    if (filters.municipios.length) n += 1
+    if (filters.porte) n += 1
+    if (filters.q.trim()) n += 1
+    return n
+  }, [filters, advancedActiveCount])
 
   const phoneCoverage = useMemo(() => {
     if (!items.length) return 0
@@ -432,46 +471,21 @@ export default function ProspectosBruno() {
             : 'Qualquer natureza'
 
   const activeChips: { key: string; label: string; clear: () => void }[] = []
-  if (filters.natureza_grupo) {
+  if (filters.q.trim()) {
     activeChips.push({
-      key: 'natureza',
-      label: naturezaLabel,
-      clear: () => update('natureza_grupo', ''),
+      key: 'q',
+      label: `Busca: "${filters.q.trim()}"`,
+      clear: () => {
+        setCommandQuery('')
+        update('q', '')
+      },
     })
   }
-  if (filters.tem_telefone) {
+  if (selectedSetorObj) {
     activeChips.push({
-      key: 'tel',
-      label: 'Com telefone',
-      clear: () => update('tem_telefone', false),
-    })
-  }
-  if (filters.tem_email) {
-    activeChips.push({
-      key: 'email',
-      label: 'Com e-mail',
-      clear: () => update('tem_email', false),
-    })
-  }
-  if (filters.tem_socio_admin) {
-    activeChips.push({
-      key: 'socio',
-      label: 'Sócio-admin',
-      clear: () => update('tem_socio_admin', false),
-    })
-  }
-  if (filters.matriz_apenas) {
-    activeChips.push({
-      key: 'matriz',
-      label: 'Somente matriz',
-      clear: () => update('matriz_apenas', false),
-    })
-  }
-  if (filters.porte) {
-    activeChips.push({
-      key: 'porte',
-      label: porteTag({ porte: filters.porte } as Prospecto),
-      clear: () => update('porte', ''),
+      key: 'setor',
+      label: selectedSetorObj.nome,
+      clear: () => update('setor', ''),
     })
   }
   for (const uf of filters.ufs) {
@@ -488,6 +502,20 @@ export default function ProspectosBruno() {
       clear: () => update('municipios', filters.municipios.filter((x) => x !== mun)),
     })
   }
+  if (filters.porte) {
+    activeChips.push({
+      key: 'porte',
+      label: porteTag({ porte: filters.porte } as Prospecto),
+      clear: () => update('porte', ''),
+    })
+  }
+  if (filters.cnae) {
+    activeChips.push({
+      key: 'cnae',
+      label: `CNAE ${filters.cnae}`,
+      clear: () => update('cnae', ''),
+    })
+  }
   for (const n of nichosSelecionados) {
     activeChips.push({
       key: `nicho-${n.slug}`,
@@ -502,25 +530,93 @@ export default function ProspectosBruno() {
       clear: () => toggleSubnicho(sub.value),
     })
   }
-  if (filters.cnae) {
+  if (filters.tem_telefone !== defaultFilters.tem_telefone) {
     activeChips.push({
-      key: 'cnae',
-      label: `CNAE ${filters.cnae}`,
-      clear: () => update('cnae', ''),
+      key: 'tel',
+      label: filters.tem_telefone ? 'Com telefone' : 'Inclui sem telefone',
+      clear: () => update('tem_telefone', defaultFilters.tem_telefone),
     })
   }
-  if (filters.idade_min) {
+  if (filters.tem_telefone_2) {
+    activeChips.push({
+      key: 'tel2',
+      label: 'Com telefone 2',
+      clear: () => update('tem_telefone_2', false),
+    })
+  }
+  if (filters.tem_email) {
+    activeChips.push({
+      key: 'email',
+      label: 'Com e-mail',
+      clear: () => update('tem_email', false),
+    })
+  }
+  if (filters.tem_socio_admin) {
+    activeChips.push({
+      key: 'socio',
+      label: 'Sócio-admin',
+      clear: () => update('tem_socio_admin', false),
+    })
+  }
+  if (filters.matriz_apenas !== defaultFilters.matriz_apenas) {
+    activeChips.push({
+      key: 'matriz',
+      label: filters.matriz_apenas ? 'Somente matriz' : 'Matriz e filiais',
+      clear: () => update('matriz_apenas', defaultFilters.matriz_apenas),
+    })
+  }
+  if (filters.natureza_grupo !== defaultFilters.natureza_grupo) {
+    activeChips.push({
+      key: 'natureza',
+      label: naturezaLabel,
+      clear: () => update('natureza_grupo', defaultFilters.natureza_grupo),
+    })
+  }
+  if (filters.opcao_simples) {
+    activeChips.push({
+      key: 'simples',
+      label: filters.opcao_simples === 'S' ? 'Simples Nacional' : 'Fora do Simples',
+      clear: () => update('opcao_simples', ''),
+    })
+  }
+  if (filters.data_inicio_de || filters.data_inicio_ate) {
+    activeChips.push({
+      key: 'abertura',
+      label: `Abertura ${filters.data_inicio_de || '…'} a ${filters.data_inicio_ate || '…'}`,
+      clear: () => {
+        update('data_inicio_de', '')
+        update('data_inicio_ate', '')
+      },
+    })
+  }
+  if (filters.idade_min || filters.idade_max) {
     activeChips.push({
       key: 'idade',
-      label: `Idade ≥ ${filters.idade_min}a`,
-      clear: () => update('idade_min', ''),
+      label:
+        filters.idade_min && filters.idade_max
+          ? `Idade ${filters.idade_min}–${filters.idade_max}a`
+          : filters.idade_min
+            ? `Idade ≥ ${filters.idade_min}a`
+            : `Idade ≤ ${filters.idade_max}a`,
+      clear: () => {
+        update('idade_min', '')
+        update('idade_max', '')
+      },
     })
   }
-  if (filters.capital_min) {
+  if (filters.capital_min || filters.capital_max) {
     activeChips.push({
       key: 'capital',
-      label: `Capital ≥ ${filters.capital_min}`,
-      clear: () => update('capital_min', ''),
+      label:
+        filters.capital_min && filters.capital_max
+          ? `Capital ${filters.capital_min}–${filters.capital_max}`
+          : filters.capital_min
+            ? `Capital ≥ ${filters.capital_min}`
+            : `Capital ≤ ${filters.capital_max}`,
+      clear: () => {
+        update('capital_min', '')
+        update('capital_max', '')
+      },
     })
   }
 
@@ -574,24 +670,21 @@ export default function ProspectosBruno() {
         </button>
       </form>
 
-      <section className="active-filter-row" aria-label="Filtros ativos">
-        <span>Filtros ativos</span>
-        <div className="active-filter-list">
-          {activeChips.length === 0 && (
-            <button type="button" disabled>
-              Nenhum extra
-            </button>
-          )}
-          {activeChips.map((chip) => (
-            <button key={chip.key} type="button" onClick={chip.clear}>
-              {chip.label} <i>×</i>
-            </button>
-          ))}
-        </div>
-        <button className="clear-link" type="button" onClick={clearAll}>
-          Limpar tudo
-        </button>
-      </section>
+      {activeChips.length > 0 && (
+        <section className="active-filter-row" aria-label="Filtros ativos">
+          <span>Filtros ativos</span>
+          <div className="active-filter-list">
+            {activeChips.map((chip) => (
+              <button key={chip.key} type="button" onClick={chip.clear}>
+                {chip.label} <i>×</i>
+              </button>
+            ))}
+          </div>
+          <button className="clear-link" type="button" onClick={clearAll}>
+            Limpar tudo
+          </button>
+        </section>
+      )}
 
       {error && <div className="bruno-banner-error">{error}</div>}
 
@@ -623,20 +716,111 @@ export default function ProspectosBruno() {
           <div className="filter-panel__scroll">
           <FilterGroup
             index="01"
-            title="Localização"
+            title="Setor"
+            open={openGroups.setor}
+            onToggle={() => setOpenGroups((g) => ({ ...g, setor: !g.setor }))}
+          >
+            <div className="vf-sector-search">
+              <input
+                type="search"
+                className="app-field"
+                placeholder="Buscar setor (ex.: clínicas, agro, software…)"
+                value={setorQuery}
+                onChange={(e) => setSetorQuery(e.target.value)}
+                aria-label="Filtrar setores"
+              />
+            </div>
+            <div className="vf-sector-list" role="listbox" aria-label="Setores">
+              <button
+                type="button"
+                role="option"
+                aria-selected={filters.setor === ''}
+                className={`vf-sector-item ${filters.setor === '' ? 'is-selected' : ''}`}
+                onClick={() => update('setor', '')}
+              >
+                <span className="vf-sector-item__icon">
+                  <SectorIcon slug="todos" />
+                </span>
+                <span className="vf-sector-item__label">Todos os setores</span>
+              </button>
+              {filteredSetores.map((s) => {
+                const active = filters.setor === s.slug
+                return (
+                  <button
+                    key={s.slug}
+                    type="button"
+                    role="option"
+                    aria-selected={active}
+                    className={`vf-sector-item ${active ? 'is-selected' : ''}`}
+                    onClick={() => update('setor', active ? '' : s.slug)}
+                  >
+                    <span className="vf-sector-item__icon">
+                      <SectorIcon slug={s.slug} />
+                    </span>
+                    <span className="vf-sector-item__label">{s.nome}</span>
+                  </button>
+                )
+              })}
+              {filteredSetores.length === 0 && (
+                <p className="vf-empty-hint">Nenhum setor encontrado para "{setorQuery}".</p>
+              )}
+            </div>
+          </FilterGroup>
+
+          <FilterGroup
+            index="02"
+            title="Onde eles estão?"
             open={openGroups.loc}
             onToggle={() => setOpenGroups((g) => ({ ...g, loc: !g.loc }))}
           >
+            <div className="vf-region-chips" role="group" aria-label="Regiões do Brasil">
+              {REGIOES.map((reg) => {
+                const isBrasil = reg.ufs.length === 0
+                const isActive = isBrasil
+                  ? filters.ufs.length === 0
+                  : reg.ufs.every((u) => filters.ufs.includes(u))
+                return (
+                  <button
+                    key={reg.id}
+                    type="button"
+                    className={`vf-region-chip ${isActive ? 'is-active' : ''}`}
+                    onClick={() => (isBrasil ? update('ufs', []) : toggleRegiao(reg.ufs))}
+                  >
+                    {reg.nome}
+                  </button>
+                )
+              })}
+            </div>
+
+            <div className="vf-map-box">
+              <BrazilMap selectedUfs={filters.ufs} onToggleUf={toggleUf} />
+              <div className="vf-map-foot">
+                <span>
+                  {filters.ufs.length === 0
+                    ? 'Brasil inteiro'
+                    : filters.ufs.length === 1
+                      ? nomeUf(filters.ufs[0])
+                      : `${filters.ufs.length} estados: ${filters.ufs.slice(0, 4).join(', ')}${filters.ufs.length > 4 ? '…' : ''}`}
+                </span>
+                {filters.ufs.length > 0 && (
+                  <button
+                    type="button"
+                    className="vf-map-clear"
+                    onClick={() => update('ufs', [])}
+                  >
+                    Limpar
+                  </button>
+                )}
+              </div>
+            </div>
+
             <MultiPick
-              label="Estados"
-              placeholder="Digite para adicionar…"
-              selected={filters.ufs}
-              options={ufOptions}
-              onChange={(ufs) => setFilters((prev) => ({ ...prev, ufs }))}
-            />
-            <MultiPick
-              label="Cidades"
-              placeholder="Digite ao menos 2 letras…"
+              label="Cidade / Município"
+              placeholder={
+                filters.ufs.length
+                  ? 'Digite ao menos 2 letras…'
+                  : 'Digite o nome da cidade…'
+              }
               selected={filters.municipios}
               options={[]}
               loadOptions={loadCityOptions}
@@ -645,212 +829,271 @@ export default function ProspectosBruno() {
           </FilterGroup>
 
           <FilterGroup
-            index="02"
-            title="Perfil da empresa"
-            open={openGroups.perfil}
-            onToggle={() => setOpenGroups((g) => ({ ...g, perfil: !g.perfil }))}
-          >
-            <SuggestPick
-              id="bruno-nicho"
-              label="Nicho ou atividade"
-              placeholder="Ex.: Tecnologia, saúde..."
-              multi
-              values={filters.nicho}
-              selectedOptions={nichoSelectedOptions}
-              displayValue={nichoQuery}
-              options={(meta?.nichos || []).map((n) => ({
-                value: n.slug,
-                label: n.nome,
-              }))}
-              onQueryChange={setNichoQuery}
-              onToggle={(opt) => toggleNicho(opt.value)}
-              onRemove={(slug) => toggleNicho(slug)}
-            />
-            <SuggestPick
-              id="bruno-subnicho"
-              label="Subnicho"
-              placeholder={
-                filters.nicho.length ? 'Todos ou refine…' : 'Primeiro escolha o nicho'
-              }
-              multi
-              values={filters.subnicho}
-              selectedOptions={subnichoSelectedOptions}
-              displayValue={subnichoQuery}
-              disabled={!filters.nicho.length}
-              options={subnichosFiltrados}
-              onQueryChange={setSubnichoQuery}
-              onToggle={(opt) => toggleSubnicho(opt.value)}
-              onRemove={(slug) => toggleSubnicho(slug)}
-            />
-            <fieldset className="size-options">
-              <legend>Porte</legend>
-              <label>
-                <input
-                  type="radio"
-                  name="bruno-size"
-                  checked={filters.porte === ''}
-                  onChange={() => update('porte', '')}
-                />
-                <span>Todos</span>
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  name="bruno-size"
-                  checked={filters.porte === '01'}
-                  onChange={() => update('porte', '01')}
-                />
-                <span>ME</span>
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  name="bruno-size"
-                  checked={filters.porte === '03'}
-                  onChange={() => update('porte', '03')}
-                />
-                <span>EPP</span>
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  name="bruno-size"
-                  checked={filters.porte === '05'}
-                  onChange={() => update('porte', '05')}
-                />
-                <span>Média+</span>
-              </label>
-            </fieldset>
-            <label className="field-label" htmlFor="bruno-natureza">
-              Natureza jurídica
-            </label>
-            <div className="select-wrap">
-              <select
-                id="bruno-natureza"
-                value={filters.natureza_grupo || 'none'}
-                onChange={(e) => {
-                  const v = e.target.value
-                  update('natureza_grupo', v === 'none' ? '' : v)
-                  update('natureza', '')
-                }}
-              >
-                <option value="alta">Empresas privadas (alta)</option>
-                <option value="permitidas">Privadas + especiais</option>
-                <option value="opcional">Só especiais</option>
-                <option value="none">Qualquer natureza</option>
-              </select>
-            </div>
-          </FilterGroup>
-
-          <FilterGroup
             index="03"
-            title="Contato disponível"
-            open={openGroups.contato}
-            onToggle={() => setOpenGroups((g) => ({ ...g, contato: !g.contato }))}
+            title="Porte da empresa"
+            open={openGroups.porte}
+            onToggle={() => setOpenGroups((g) => ({ ...g, porte: !g.porte }))}
           >
-            <div className="check-list">
-              <label>
-                <span>
-                  <input
-                    type="checkbox"
-                    checked={filters.tem_telefone}
-                    onChange={(e) => update('tem_telefone', e.target.checked)}
-                  />
-                  <i />
-                  Telefone
-                </span>
-              </label>
-              <label>
-                <span>
-                  <input
-                    type="checkbox"
-                    checked={filters.tem_email}
-                    onChange={(e) => update('tem_email', e.target.checked)}
-                  />
-                  <i />
-                  E-mail
-                </span>
-              </label>
-              <label>
-                <span>
-                  <input
-                    type="checkbox"
-                    checked={filters.tem_socio_admin}
-                    onChange={(e) => update('tem_socio_admin', e.target.checked)}
-                  />
-                  <i />
-                  Sócio-administrador
-                </span>
-              </label>
-              <label>
-                <span>
-                  <input
-                    type="checkbox"
-                    checked={filters.matriz_apenas}
-                    onChange={(e) => update('matriz_apenas', e.target.checked)}
-                  />
-                  <i />
-                  Somente matriz
-                </span>
-              </label>
+            <div className="vf-porte-grid" role="radiogroup" aria-label="Porte da empresa">
+              {PORTES.map((p) => {
+                const active = filters.porte === p.codigo
+                return (
+                  <button
+                    key={p.codigo || 'todos'}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    className={`vf-porte-btn ${active ? 'is-active' : ''}`}
+                    onClick={() => update('porte', p.codigo)}
+                  >
+                    <strong>{p.label}</strong>
+                  </button>
+                )
+              })}
             </div>
           </FilterGroup>
 
-          <FilterGroup
-            index="04"
-            title="Dados cadastrais"
-            open={openGroups.cadastro}
-            onToggle={() => setOpenGroups((g) => ({ ...g, cadastro: !g.cadastro }))}
-          >
-            <SuggestPick
-              id="bruno-cnae"
-              label="CNAE específico"
-              placeholder="Código ou descrição"
-              value={filters.cnae}
-              displayValue={filters.cnae}
-              minQuery={1}
-              options={(meta?.cnaes || []).slice(0, 400).map((c) => ({
-                value: c.codigo,
-                label: c.codigo,
-                hint: c.descricao,
-              }))}
-              onQueryChange={(text) => update('cnae', text)}
-              onPick={(opt) => update('cnae', opt?.value || '')}
-            />
-          </FilterGroup>
+          <section className={`vf-advanced ${advOpen ? 'is-open' : ''}`}>
+            <button
+              type="button"
+              className="vf-advanced__toggle"
+              aria-expanded={advOpen}
+              onClick={() => setAdvOpen((v) => !v)}
+            >
+              <span className="vf-advanced__title">
+                Filtros avançados
+                {advancedActiveCount > 0 && (
+                  <em className="vf-advanced__badge">{advancedActiveCount}</em>
+                )}
+              </span>
+              <i className="vf-advanced__chev">{advOpen ? '−' : '+'}</i>
+            </button>
 
-          <FilterGroup
-            index="05"
-            title="Maturidade e capital"
-            open={openGroups.maturidade}
-            onToggle={() => setOpenGroups((g) => ({ ...g, maturidade: !g.maturidade }))}
-          >
-            <div className="field-pair">
-              <label>
-                <span>Idade mínima</span>
-                <input
-                  className="app-field"
-                  type="number"
-                  min={0}
-                  max={200}
-                  placeholder="Ex.: 2"
-                  value={filters.idade_min}
-                  onChange={(e) => update('idade_min', e.target.value)}
-                />
-              </label>
-              <label>
-                <span>Capital mínimo</span>
-                <input
-                  className="app-field"
-                  type="text"
-                  inputMode="decimal"
-                  placeholder="Ex.: 50.000"
-                  value={filters.capital_min}
-                  onChange={(e) => update('capital_min', e.target.value)}
-                />
-              </label>
-            </div>
-          </FilterGroup>
+            {advOpen && (
+              <div className="vf-advanced__body">
+                <div className="vf-adv-group">
+                  <div className="vf-adv-group__head">1. Atividade exata</div>
+                  <SuggestPick
+                    id="bruno-cnae"
+                    label="CNAE específico"
+                    placeholder="Código ou descrição"
+                    value={filters.cnae}
+                    displayValue={filters.cnae}
+                    minQuery={1}
+                    options={(meta?.cnaes || []).slice(0, 400).map((c) => ({
+                      value: c.codigo,
+                      label: c.codigo,
+                      hint: c.descricao,
+                    }))}
+                    onQueryChange={(text) => update('cnae', text)}
+                    onPick={(opt) => update('cnae', opt?.value || '')}
+                  />
+                  <SuggestPick
+                    id="bruno-nicho"
+                    label="Nicho detalhado"
+                    placeholder="Ex.: Tecnologia, saúde..."
+                    multi
+                    values={filters.nicho}
+                    selectedOptions={nichoSelectedOptions}
+                    displayValue={nichoQuery}
+                    options={(meta?.nichos || []).map((n) => ({
+                      value: n.slug,
+                      label: n.nome,
+                    }))}
+                    onQueryChange={setNichoQuery}
+                    onToggle={(opt) => toggleNicho(opt.value)}
+                    onRemove={(slug) => toggleNicho(slug)}
+                  />
+                  <SuggestPick
+                    id="bruno-subnicho"
+                    label="Subnicho"
+                    placeholder={
+                      filters.nicho.length ? 'Todos ou refine…' : 'Primeiro escolha o nicho'
+                    }
+                    multi
+                    values={filters.subnicho}
+                    selectedOptions={subnichoSelectedOptions}
+                    displayValue={subnichoQuery}
+                    disabled={!filters.nicho.length}
+                    options={subnichosFiltrados}
+                    onQueryChange={setSubnichoQuery}
+                    onToggle={(opt) => toggleSubnicho(opt.value)}
+                    onRemove={(slug) => toggleSubnicho(slug)}
+                  />
+                </div>
+
+                <div className="vf-adv-group">
+                  <div className="vf-adv-group__head">2. Contato e estrutura</div>
+                  <div className="check-list">
+                    <label>
+                      <span>
+                        <input
+                          type="checkbox"
+                          checked={filters.tem_telefone}
+                          onChange={(e) => update('tem_telefone', e.target.checked)}
+                        />
+                        <i />
+                        Com telefone
+                      </span>
+                    </label>
+                    <label>
+                      <span>
+                        <input
+                          type="checkbox"
+                          checked={filters.tem_telefone_2}
+                          onChange={(e) => update('tem_telefone_2', e.target.checked)}
+                        />
+                        <i />
+                        Com telefone 2
+                      </span>
+                    </label>
+                    <label>
+                      <span>
+                        <input
+                          type="checkbox"
+                          checked={filters.tem_email}
+                          onChange={(e) => update('tem_email', e.target.checked)}
+                        />
+                        <i />
+                        Com e-mail
+                      </span>
+                    </label>
+                    <label>
+                      <span>
+                        <input
+                          type="checkbox"
+                          checked={filters.tem_socio_admin}
+                          onChange={(e) => update('tem_socio_admin', e.target.checked)}
+                        />
+                        <i />
+                        Sócio-administrador
+                      </span>
+                    </label>
+                    <label>
+                      <span>
+                        <input
+                          type="checkbox"
+                          checked={filters.matriz_apenas}
+                          onChange={(e) => update('matriz_apenas', e.target.checked)}
+                        />
+                        <i />
+                        Somente matriz
+                      </span>
+                    </label>
+                  </div>
+
+                  <label className="field-label" htmlFor="bruno-natureza">
+                    Natureza jurídica
+                  </label>
+                  <div className="select-wrap">
+                    <select
+                      id="bruno-natureza"
+                      value={filters.natureza_grupo || 'none'}
+                      onChange={(e) => {
+                        const v = e.target.value
+                        update('natureza_grupo', v === 'none' ? '' : v)
+                        update('natureza', '')
+                      }}
+                    >
+                      <option value="alta">Empresas privadas (alta)</option>
+                      <option value="permitidas">Privadas + especiais</option>
+                      <option value="opcional">Só especiais</option>
+                      <option value="none">Qualquer natureza</option>
+                    </select>
+                  </div>
+
+                  <label className="field-label" htmlFor="bruno-simples">
+                    Simples Nacional
+                  </label>
+                  <div className="select-wrap">
+                    <select
+                      id="bruno-simples"
+                      value={filters.opcao_simples}
+                      onChange={(e) => update('opcao_simples', e.target.value)}
+                    >
+                      <option value="">Qualquer regime</option>
+                      <option value="S">Optante pelo Simples</option>
+                      <option value="N">Não optante</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="vf-adv-group">
+                  <div className="vf-adv-group__head">3. Momento e financeiro</div>
+                  <div className="field-pair">
+                    <label>
+                      <span>Abertura de</span>
+                      <input
+                        className="app-field"
+                        type="date"
+                        value={filters.data_inicio_de}
+                        onChange={(e) => update('data_inicio_de', e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      <span>Abertura até</span>
+                      <input
+                        className="app-field"
+                        type="date"
+                        value={filters.data_inicio_ate}
+                        onChange={(e) => update('data_inicio_ate', e.target.value)}
+                      />
+                    </label>
+                  </div>
+                  <div className="field-pair">
+                    <label>
+                      <span>Idade mín. (anos)</span>
+                      <input
+                        className="app-field"
+                        type="number"
+                        min={0}
+                        max={200}
+                        placeholder="Ex.: 2"
+                        value={filters.idade_min}
+                        onChange={(e) => update('idade_min', e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      <span>Idade máx. (anos)</span>
+                      <input
+                        className="app-field"
+                        type="number"
+                        min={0}
+                        max={200}
+                        placeholder="Ex.: 10"
+                        value={filters.idade_max}
+                        onChange={(e) => update('idade_max', e.target.value)}
+                      />
+                    </label>
+                  </div>
+                  <div className="field-pair">
+                    <label>
+                      <span>Capital mínimo</span>
+                      <input
+                        className="app-field"
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="Ex.: 50.000"
+                        value={filters.capital_min}
+                        onChange={(e) => update('capital_min', e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      <span>Capital máximo</span>
+                      <input
+                        className="app-field"
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="Ex.: 500.000"
+                        value={filters.capital_max}
+                        onChange={(e) => update('capital_max', e.target.value)}
+                      />
+                    </label>
+                  </div>
+                </div>
+              </div>
+            )}
+          </section>
           </div>
 
           <div className="filter-panel__actions">
@@ -860,7 +1103,7 @@ export default function ProspectosBruno() {
               disabled={loading}
               onClick={() => explore()}
             >
-              {loading ? 'Buscando…' : 'Buscar'}
+              {loading ? 'Buscando…' : 'Aplicar filtros'}
               <span>↗</span>
             </button>
           </div>

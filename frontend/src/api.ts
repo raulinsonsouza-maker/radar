@@ -122,8 +122,9 @@ export type Filters = {
   situacao: string
   ufs: string[]
   municipios: string[]
-  nicho: string
-  subnicho: string
+  setor: string
+  nicho: string[]
+  subnicho: string[]
   cnae: string
   natureza: string
   natureza_grupo: string
@@ -150,8 +151,9 @@ export const defaultFilters: Filters = {
   situacao: '02',
   ufs: [],
   municipios: [],
-  nicho: '',
-  subnicho: '',
+  setor: '',
+  nicho: [],
+  subnicho: [],
   cnae: '',
   natureza: '',
   natureza_grupo: 'alta',
@@ -218,13 +220,20 @@ export function loadSavedFilters(): Filters {
   try {
     const raw = localStorage.getItem(FILTERS_STORAGE_KEY)
     if (!raw) return { ...defaultFilters }
-    const parsed = JSON.parse(raw) as Partial<Filters> & { uf?: string; municipio?: string }
+    const parsed = JSON.parse(raw) as Partial<Filters> & {
+      uf?: string
+      municipio?: string
+      nicho?: string | string[]
+      subnicho?: string | string[]
+    }
     return {
       ...defaultFilters,
       ...parsed,
       situacao: '02',
       ufs: asStringList(parsed.ufs ?? parsed.uf),
       municipios: asStringList(parsed.municipios ?? parsed.municipio),
+      nicho: asStringList(parsed.nicho),
+      subnicho: asStringList(parsed.subnicho),
       page: typeof parsed.page === 'number' && parsed.page > 0 ? parsed.page : 1,
       page_size:
         typeof parsed.page_size === 'number' && parsed.page_size > 0
@@ -234,6 +243,12 @@ export function loadSavedFilters(): Filters {
   } catch {
     return { ...defaultFilters }
   }
+}
+
+/** Slugs efetivos enviados à API: subnichos se houver; senão nichos pais. */
+export function effectiveNichoSlugs(filters: Pick<Filters, 'nicho' | 'subnicho'>): string[] {
+  if (filters.subnicho.length) return [...filters.subnicho]
+  return [...filters.nicho]
 }
 
 export function saveFilters(filters: Filters): void {
@@ -252,25 +267,58 @@ export function clearSavedFilters(): void {
   }
 }
 
+function parseMoneyParam(raw: string): string {
+  const cleaned = raw
+    .trim()
+    .replace(/r\$\s?/gi, '')
+    .replace(/\s/g, '')
+  if (!cleaned) return ''
+
+  // BR: 50.000 | 50.000,50 | 1.234.567,89
+  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(cleaned)) {
+    return cleaned.replace(/\./g, '').replace(',', '.')
+  }
+  // BR decimal: 50000,50
+  if (/^\d+,\d+$/.test(cleaned)) {
+    return cleaned.replace(',', '.')
+  }
+  // Mixed: decide by last separator
+  if (cleaned.includes(',') && cleaned.includes('.')) {
+    if (cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.')) {
+      return cleaned.replace(/\./g, '').replace(',', '.')
+    }
+    return cleaned.replace(/,/g, '')
+  }
+  return cleaned.replace(/[^\d.]/g, '')
+}
+
+function parseIntParam(raw: string): string {
+  const match = raw.trim().match(/\d+/)
+  return match ? match[0] : ''
+}
+
 function toParams(filters: Filters, forExport = false): URLSearchParams {
   const p = new URLSearchParams()
-  const nichoSlug = filters.subnicho || filters.nicho
+  const capitalMin = parseMoneyParam(filters.capital_min)
+  const capitalMax = parseMoneyParam(filters.capital_max)
+  const idadeMin = parseIntParam(filters.idade_min)
+  const idadeMax = parseIntParam(filters.idade_max)
 
   const entries: [string, string | number | boolean][] = [
     ['q', filters.q],
     ['situacao', '02'],
-    ['nicho', nichoSlug],
+    ['setor', filters.setor],
     ['cnae', filters.cnae],
     ['natureza', filters.natureza],
     ['natureza_grupo', filters.natureza ? '' : filters.natureza_grupo],
     ['porte', filters.porte],
     ['opcao_simples', filters.opcao_simples],
-    ['capital_min', filters.capital_min],
-    ['capital_max', filters.capital_max],
+    ['capital_min', capitalMin],
+    ['capital_max', capitalMax],
     ['data_inicio_de', filters.data_inicio_de],
     ['data_inicio_ate', filters.data_inicio_ate],
-    ['idade_min', filters.idade_min],
-    ['idade_max', filters.idade_max],
+    ['idade_min', idadeMin],
+    ['idade_max', idadeMax],
   ]
 
   for (const [key, value] of entries) {
@@ -279,6 +327,7 @@ function toParams(filters: Filters, forExport = false): URLSearchParams {
     }
   }
 
+  for (const slug of effectiveNichoSlugs(filters)) p.append('nicho', slug)
   for (const uf of filters.ufs) p.append('uf', uf)
   for (const mun of filters.municipios) p.append('municipio', mun)
 
@@ -301,12 +350,42 @@ function toParams(filters: Filters, forExport = false): URLSearchParams {
 const TOKEN_KEY = 'prospeccao.token'
 const USER_KEY = 'prospeccao.user'
 
+export type UserActivity = {
+  last_activity_at?: string | null
+  first_activity_at?: string | null
+  total_searches: number
+  total_records_viewed: number
+  active_days: number
+  crm_leads_count: number
+  last_crm_at?: string | null
+}
+
 export type AuthUser = {
   id: number
   email: string
   nome: string
   role: 'admin' | 'cliente' | string
   ativo: boolean
+  telefone?: string | null
+  cpf?: string | null
+  origem?: string | null
+  origem_canal?: string | null
+  origem_detalhe?: Record<string, string> | null
+  criado_em?: string | null
+  ultimo_login?: string | null
+  activity?: UserActivity | null
+  access_expires_at?: string | null
+  mp_customer_id?: string | null
+  mp_subscription_id?: string | null
+  last_payment_at?: string | null
+  mfa_enabled?: boolean
+  subscription?: {
+    status: string
+    expires_at: string | null
+    days_left: number | null
+    expired: boolean
+    cancel_at_period_end?: boolean
+  }
 }
 
 export function getToken(): string | null {
@@ -351,25 +430,251 @@ async function apiFetch(input: string, init: RequestInit = {}): Promise<Response
   return res
 }
 
-export async function loginRequest(
-  email: string,
-  password: string,
-): Promise<{ access_token: string; user: AuthUser }> {
+/** Redirect helper for expired subscription (402) without wiping session. */
+export function redirectIfSubscriptionExpired(res: Response): boolean {
+  if (res.status !== 402) return false
+  if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/checkout')) {
+    window.location.assign('/checkout?renew=1')
+  }
+  return true
+}
+
+export async function parseApiError(res: Response, fallback: string): Promise<string> {
+  try {
+    const data = await res.json()
+    const detail = data.detail
+    if (typeof detail === 'string') return detail
+    if (Array.isArray(detail) && detail.length) {
+      const first = detail[0] as { msg?: string; loc?: (string | number)[] }
+      const msg = first?.msg ? String(first.msg) : ''
+      const field = Array.isArray(first?.loc)
+        ? String(first.loc.filter((x) => x !== 'body').join('.') || '')
+        : ''
+      if (msg && field) return `${field}: ${msg}`
+      if (msg) return msg
+    }
+    if (detail && typeof detail === 'object' && detail.message) return String(detail.message)
+    if (detail && typeof detail === 'object' && detail.code === 'subscription_expired') {
+      return 'Assinatura expirada. Renove para continuar.'
+    }
+  } catch {
+    /* ignore */
+  }
+  return fallback
+}
+
+export type LoginResult =
+  | { access_token: string; user: AuthUser; mfa_required?: false }
+  | { mfa_required: true; mfa_token: string; token_type?: string }
+
+export async function loginRequest(email: string, password: string): Promise<LoginResult> {
   const res = await fetch('/api/auth/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password }),
   })
   if (!res.ok) {
-    let detail = 'Falha no login'
-    try {
-      const data = await res.json()
-      detail = data.detail || detail
-    } catch {
-      /* ignore */
-    }
-    throw new Error(typeof detail === 'string' ? detail : 'Falha no login')
+    throw new Error(await parseApiError(res, 'Falha no login'))
   }
+  return res.json()
+}
+
+export async function verifyMfaRequest(
+  mfaToken: string,
+  code: string,
+): Promise<{ access_token: string; user: AuthUser }> {
+  const res = await fetch('/api/auth/mfa/verify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mfa_token: mfaToken, code }),
+  })
+  if (!res.ok) {
+    throw new Error(await parseApiError(res, 'Código MFA inválido'))
+  }
+  return res.json()
+}
+
+export async function logoutRequest(): Promise<void> {
+  try {
+    await apiFetch('/api/auth/logout', { method: 'POST' })
+  } catch {
+    /* ignore network — clear local anyway */
+  }
+}
+
+export async function fetchMfaStatus(): Promise<{ mfa_enabled: boolean; has_secret: boolean }> {
+  const res = await apiFetch('/api/admin/mfa')
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao ler MFA'))
+  return res.json()
+}
+
+export async function setupMfaRequest(): Promise<{
+  secret: string
+  otpauth_uri: string
+  mfa_enabled: boolean
+}> {
+  const res = await apiFetch('/api/admin/mfa/setup', { method: 'POST' })
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao iniciar MFA'))
+  return res.json()
+}
+
+export async function enableMfaRequest(code: string): Promise<{ ok: boolean; mfa_enabled: boolean }> {
+  const res = await apiFetch('/api/admin/mfa/enable', {
+    method: 'POST',
+    body: JSON.stringify({ code }),
+  })
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao ativar MFA'))
+  return res.json()
+}
+
+export async function disableMfaRequest(
+  code: string,
+  password: string,
+): Promise<{ ok: boolean; mfa_enabled: boolean }> {
+  const res = await apiFetch('/api/admin/mfa/disable', {
+    method: 'POST',
+    body: JSON.stringify({ code, password }),
+  })
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao desativar MFA'))
+  return res.json()
+}
+
+export async function forgotPasswordRequest(email: string): Promise<{ ok: boolean }> {
+  const res = await fetch('/api/auth/forgot-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  })
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao enviar e-mail'))
+  return res.json()
+}
+
+export async function resetPasswordRequest(
+  token: string,
+  password: string,
+): Promise<{ ok: boolean }> {
+  const res = await fetch('/api/auth/reset-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token, password }),
+  })
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao redefinir senha'))
+  return res.json()
+}
+
+export type BillingPlan = {
+  id: string
+  label: string
+  price_cents: number
+  price_label: string
+  days: number
+  months: number
+  per_month_cents: number
+  per_month_label: string
+  compare_at_cents?: number | null
+  compare_at_label?: string | null
+  savings_cents?: number
+  savings_label?: string | null
+  featured?: boolean
+}
+
+export type BillingConfig = {
+  public_key: string
+  trial_days: number
+  plans: BillingPlan[]
+  default_plan_id: string
+  plan_price_cents: number
+  plan_price_label: string
+  plan_days: number
+  currency: string
+}
+
+export async function fetchBillingConfig(): Promise<BillingConfig> {
+  const res = await fetch('/api/billing/config')
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao carregar checkout'))
+  return res.json()
+}
+
+export type CheckoutAccountPayload = {
+  nome: string
+  email: string
+  telefone: string
+  password?: string
+  cpf?: string
+  renew?: boolean
+  meta_fbp?: string
+  meta_fbc?: string
+  attribution?: Record<string, string>
+  qualification?: Record<string, string>
+}
+
+export type CheckoutAccountResult = {
+  access_token: string
+  user: AuthUser
+  trial_started?: boolean
+  trial_days?: number | null
+  meta_event_id?: string | null
+}
+
+export async function registerCheckoutAccount(
+  payload: CheckoutAccountPayload,
+): Promise<CheckoutAccountResult> {
+  const res = await apiFetch('/api/billing/checkout-account', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao salvar seus dados'))
+  return res.json()
+}
+
+export type SignupPayPayload = {
+  nome: string
+  email: string
+  telefone: string
+  password?: string
+  cpf: string
+  method: 'credit_card' | 'pix'
+  plan_id: string
+  card_token?: string
+  payment_method_id?: string
+  issuer_id?: string
+  installments?: number
+  auto_renew?: boolean
+  renew?: boolean
+  meta_fbp?: string
+  meta_fbc?: string
+  attribution?: Record<string, string>
+  qualification?: Record<string, string>
+}
+
+export type SignupPayResult = {
+  payment_id: string
+  status: string
+  method: string
+  amount_cents?: number
+  currency?: string
+  access_token?: string
+  access_expires_at?: string
+  user?: AuthUser
+  pix?: {
+    qr_code?: string | null
+    qr_code_base64?: string | null
+    ticket_url?: string | null
+  }
+}
+
+export async function signupPay(payload: SignupPayPayload): Promise<SignupPayResult> {
+  const res = await apiFetch('/api/billing/signup-pay', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha no pagamento'))
+  return res.json()
+}
+
+export async function fetchPaymentStatus(paymentId: string): Promise<SignupPayResult> {
+  const res = await apiFetch(`/api/billing/payment/${encodeURIComponent(paymentId)}`)
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao consultar pagamento'))
   return res.json()
 }
 
@@ -384,14 +689,7 @@ export async function submitLeadCapture(payload: {
     body: JSON.stringify(payload),
   })
   if (!res.ok) {
-    let detail = 'Não foi possível enviar. Tente novamente.'
-    try {
-      const data = await res.json()
-      detail = data.detail || detail
-    } catch {
-      /* ignore */
-    }
-    throw new Error(typeof detail === 'string' ? detail : 'Não foi possível enviar. Tente novamente.')
+    throw new Error(await parseApiError(res, 'Não foi possível enviar. Tente novamente.'))
   }
   return res.json()
 }
@@ -402,10 +700,211 @@ export async function fetchMe(): Promise<AuthUser> {
   return res.json()
 }
 
-export async function fetchAdminUsers(): Promise<AuthUser[]> {
-  const res = await apiFetch('/api/admin/usuarios')
-  if (!res.ok) throw new Error(await res.text())
+export async function fetchAdminUsers(params?: {
+  q?: string
+  status?: string
+}): Promise<AuthUser[]> {
+  const qs = new URLSearchParams()
+  if (params?.q) qs.set('q', params.q)
+  if (params?.status) qs.set('status', params.status)
+  const suffix = qs.toString() ? `?${qs}` : ''
+  const res = await apiFetch(`/api/admin/usuarios${suffix}`)
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao listar usuários'))
   return res.json()
+}
+
+export async function fetchAdminUserDetail(id: number): Promise<{
+  user: AuthUser
+  payments: PaymentRow[]
+  events: { id: number; event_type: string; detail?: string; criado_em?: string }[]
+  activity?: UserActivity
+  temporary_password?: string
+}> {
+  const res = await apiFetch(`/api/admin/usuarios/${id}`)
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao carregar usuário'))
+  return res.json()
+}
+
+export async function patchAdminUserBilling(
+  id: number,
+  payload: Record<string, unknown>,
+): Promise<{
+  user: AuthUser
+  payments: PaymentRow[]
+  events: { id: number; event_type: string; detail?: string; criado_em?: string }[]
+  temporary_password?: string
+}> {
+  const res = await apiFetch(`/api/admin/usuarios/${id}/billing`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  })
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao atualizar'))
+  return res.json()
+}
+
+export type FinanceSummary = {
+  active_subscribers: number
+  total_clients?: number
+  expired_subscribers?: number
+  expiring_7d?: number
+  auto_renew_count?: number
+  new_today: number
+  new_week: number
+  new_month: number
+  cancellations_month: number
+  revenue_today_cents?: number
+  revenue_week_cents?: number
+  revenue_month_cents: number
+  revenue_total_cents: number
+  avg_ticket_cents?: number
+  approved_payments?: number
+  pending_payments?: number
+  pix_month?: number
+  card_month?: number
+  mrr_cents: number
+  churn_rate: number
+  payment_failures_30d: number
+  plan_price_cents: number
+}
+
+export type PaymentRow = {
+  id: number
+  mp_payment_id?: string
+  status: string
+  amount_cents: number
+  method?: string | null
+  paid_at?: string | null
+  criado_em?: string | null
+  email?: string | null
+  nome?: string | null
+}
+
+export async function fetchFinanceSummary(): Promise<FinanceSummary> {
+  const res = await apiFetch('/api/admin/finance/summary')
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha no resumo financeiro'))
+  return res.json()
+}
+
+export async function fetchFinanceTimeseries(range = '30d'): Promise<{
+  range: string
+  series: { day: string; novos: number; cancelamentos: number; receita_cents: number }[]
+  recent_payments: PaymentRow[]
+  recent_failures: PaymentRow[]
+  expiring_soon?: {
+    id: number
+    email?: string | null
+    nome?: string | null
+    access_expires_at?: string | null
+    subscription_status?: string | null
+  }[]
+  pending_payments?: PaymentRow[]
+}> {
+  const res = await apiFetch(`/api/admin/finance/timeseries?range=${encodeURIComponent(range)}`)
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha nas séries'))
+  return res.json()
+}
+
+export async function fetchAdminPayments(params?: {
+  status?: string
+  method?: string
+}): Promise<PaymentRow[]> {
+  const qs = new URLSearchParams()
+  if (params?.status) qs.set('status', params.status)
+  if (params?.method) qs.set('method', params.method)
+  const suffix = qs.toString() ? `?${qs}` : ''
+  const res = await apiFetch(`/api/admin/pagamentos${suffix}`)
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao listar pagamentos'))
+  return res.json()
+}
+
+export async function fetchMpSettings(): Promise<{
+  public_key_masked: string
+  access_token_masked: string
+  has_public_key: boolean
+  has_access_token: boolean
+  connected?: boolean
+  account_nickname?: string
+  account_email?: string
+  oauth_ready?: boolean
+  has_client_id?: boolean
+  client_id_masked?: string
+  redirect_uri?: string
+  email_from: string
+  source: string
+}> {
+  const res = await apiFetch('/api/admin/settings/mercadopago')
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha nas configurações'))
+  return res.json()
+}
+
+export async function saveMpSettings(payload: {
+  public_key?: string
+  access_token?: string
+  client_id?: string
+  client_secret?: string
+}): Promise<unknown> {
+  const res = await apiFetch('/api/admin/settings/mercadopago', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  })
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao salvar'))
+  return res.json()
+}
+
+export async function startMpOAuth(): Promise<{ authorize_url: string; redirect_uri: string }> {
+  const res = await apiFetch('/api/admin/settings/mercadopago/oauth/start', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  })
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao iniciar OAuth'))
+  return res.json()
+}
+
+export async function disconnectMp(): Promise<unknown> {
+  const res = await apiFetch('/api/admin/settings/mercadopago/disconnect', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  })
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao desconectar'))
+  return res.json()
+}
+
+export async function testMpSettings(access_token?: string): Promise<{ ok: boolean; nickname?: string }> {
+  const res = await apiFetch('/api/admin/settings/mercadopago/test', {
+    method: 'POST',
+    body: JSON.stringify(access_token ? { access_token } : {}),
+  })
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha no teste MP'))
+  return res.json()
+}
+
+export async function sendTestEmail(to?: string): Promise<{ ok: boolean }> {
+  const qs = to ? `?to=${encodeURIComponent(to)}` : ''
+  const res = await apiFetch(`/api/admin/settings/email-test${qs}`, { method: 'POST' })
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha no e-mail teste'))
+  return res.json()
+}
+
+export async function applyEmailUnsubscribe(payload: {
+  u: number
+  t: string
+  opt_out?: boolean
+}): Promise<{ ok: boolean; opt_out: boolean; message: string }> {
+  const res = await fetch('/api/email/unsubscribe', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      u: payload.u,
+      t: payload.t,
+      opt_out: payload.opt_out !== false,
+    }),
+  })
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao atualizar preferência'))
+  return res.json()
+}
+
+export function formatCents(cents: number): string {
+  return (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 }
 
 export async function createAdminUser(payload: {
@@ -414,20 +913,15 @@ export async function createAdminUser(payload: {
   password: string
   role?: string
   ativo?: boolean
+  telefone?: string
+  extend_days?: number
 }): Promise<AuthUser> {
   const res = await apiFetch('/api/admin/usuarios', {
     method: 'POST',
     body: JSON.stringify(payload),
   })
   if (!res.ok) {
-    let detail = 'Falha ao criar usuário'
-    try {
-      const data = await res.json()
-      detail = data.detail || detail
-    } catch {
-      /* ignore */
-    }
-    throw new Error(typeof detail === 'string' ? detail : 'Falha ao criar usuário')
+    throw new Error(await parseApiError(res, 'Falha ao criar usuário'))
   }
   return res.json()
 }
@@ -440,7 +934,7 @@ export async function updateAdminUser(
     method: 'PATCH',
     body: JSON.stringify(payload),
   })
-  if (!res.ok) throw new Error(await res.text())
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao atualizar'))
   return res.json()
 }
 
@@ -471,8 +965,29 @@ export async function searchMunicipios(
   return res.json()
 }
 
+export async function downloadProspectosCsv(filters: Filters): Promise<void> {
+  const res = await apiFetch(`/api/prospectos/export?${toParams(filters, true)}`)
+  if (redirectIfSubscriptionExpired(res)) {
+    throw new Error('Assinatura expirada. Renove para continuar.')
+  }
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao exportar o relatório'))
+  const blob = await res.blob()
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  const stamp = new Date().toISOString().slice(0, 10)
+  a.href = url
+  a.download = `radar-prospectos-${stamp}.csv`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+}
+
 export async function fetchProspectos(filters: Filters): Promise<SearchResponse> {
   const res = await apiFetch(`/api/prospectos?${toParams(filters)}`)
+  if (redirectIfSubscriptionExpired(res)) {
+    throw new Error('Assinatura expirada. Renove para continuar.')
+  }
   if (!res.ok) throw new Error(await res.text())
   return res.json()
 }
@@ -484,8 +999,304 @@ export async function fetchSocios(cnpj: string): Promise<Socio[]> {
   return res.json()
 }
 
-export function formatCnpj(cnpj: string): string {
+// ---------------------------------------------------------------------------
+// CRM interno
+// ---------------------------------------------------------------------------
+
+export type CrmStage = {
+  id: number
+  pipeline_id: number
+  nome: string
+  posicao: number
+  cor?: string | null
+  is_won: boolean
+  is_lost: boolean
+  is_system: boolean
+}
+
+export type CrmLeadLight = {
+  id: number
+  cnpj?: string | null
+  razao_social?: string | null
+  nome_fantasia?: string | null
+  uf?: string | null
+  municipio_nome?: string | null
+  telefone?: string | null
+  stage_id: number
+  posicao: number
+  valor_negociado?: number | null
+  origem?: 'radar' | 'manual' | string
+  motivo_perda?: string | null
+  atualizado_em?: string | null
+}
+
+export type CrmLossReason = {
+  id: number
+  nome: string
+  posicao: number
+  criado_em?: string | null
+}
+
+export type CrmStageBatchItem = {
+  id?: number | null
+  nome: string
+  cor?: string | null
+}
+
+export type CrmLead = CrmLeadLight & {
+  cnpj_basico?: string | null
+  pipeline_id: number
+  notas: string
+  criado_em?: string | null
+  tipo_estabelecimento?: string | null
+  situacao_descricao?: string | null
+  porte_descricao?: string | null
+  capital_social?: number | null
+  natureza_descricao?: string | null
+  cnae_fiscal_principal?: string | null
+  cnae_descricao?: string | null
+  bairro?: string | null
+  logradouro?: string | null
+  numero?: string | null
+  cep?: string | null
+  telefone_2?: string | null
+  email?: string | null
+  opcao_simples?: string | null
+  data_inicio_atividade?: string | null
+  idade_anos?: number | null
+  socio_admin_nome?: string | null
+  qtd_socios?: number | null
+  qtd_filiais?: number | null
+}
+
+export type CrmLeadCreateManual = {
+  origem: 'manual'
+  razao_social: string
+  telefone?: string | null
+  email?: string | null
+  uf?: string | null
+  municipio_nome?: string | null
+  cnpj?: string | null
+  valor_negociado?: number | null
+}
+
+export type CrmBoard = {
+  pipeline: { id: number; nome: string; criado_em?: string | null }
+  stages: CrmStage[]
+  leads: CrmLeadLight[]
+  counts: Record<string, number>
+  total: number
+  max_leads: number
+}
+
+export class CrmConflictError extends Error {
+  leadId: number
+  constructor(leadId: number, message = 'Lead já está no CRM') {
+    super(message)
+    this.leadId = leadId
+  }
+}
+
+export async function fetchCrmBoard(): Promise<CrmBoard> {
+  const res = await apiFetch('/api/crm/board')
+  if (redirectIfSubscriptionExpired(res)) {
+    throw new Error('Assinatura expirada. Renove para continuar.')
+  }
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao carregar CRM'))
+  return res.json()
+}
+
+export async function lookupCrmLeads(cnpjs: string[]): Promise<Record<string, number>> {
+  if (!cnpjs.length) return {}
+  const res = await apiFetch('/api/crm/leads/lookup', {
+    method: 'POST',
+    body: JSON.stringify({ cnpjs: cnpjs.slice(0, 200) }),
+  })
+  if (redirectIfSubscriptionExpired(res)) {
+    throw new Error('Assinatura expirada. Renove para continuar.')
+  }
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha no lookup CRM'))
+  const data = (await res.json()) as { map?: Record<string, number> }
+  return data.map || {}
+}
+
+async function handleCrmCreateResponse(res: Response): Promise<CrmLead> {
+  if (redirectIfSubscriptionExpired(res)) {
+    throw new Error('Assinatura expirada. Renove para continuar.')
+  }
+  if (res.status === 409) {
+    try {
+      const data = await res.json()
+      const detail = data?.detail
+      const leadId =
+        detail && typeof detail === 'object' && detail.lead_id != null
+          ? Number(detail.lead_id)
+          : NaN
+      if (Number.isFinite(leadId)) {
+        throw new CrmConflictError(leadId, String(detail.message || 'Lead já está no CRM'))
+      }
+    } catch (err) {
+      if (err instanceof CrmConflictError) throw err
+    }
+    throw new Error('Lead já está no CRM')
+  }
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao salvar no CRM'))
+  return res.json()
+}
+
+export async function createCrmLead(cnpj: string, valorNegociado?: number | null): Promise<CrmLead> {
+  const body: Record<string, unknown> = { origem: 'radar', cnpj }
+  if (valorNegociado != null && Number.isFinite(valorNegociado)) {
+    body.valor_negociado = valorNegociado
+  }
+  const res = await apiFetch('/api/crm/leads', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+  return handleCrmCreateResponse(res)
+}
+
+export async function createCrmLeadManual(payload: CrmLeadCreateManual): Promise<CrmLead> {
+  const res = await apiFetch('/api/crm/leads', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  return handleCrmCreateResponse(res)
+}
+
+export async function fetchCrmLead(id: number): Promise<CrmLead> {
+  const res = await apiFetch(`/api/crm/leads/${id}`)
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao carregar lead'))
+  return res.json()
+}
+
+export async function patchCrmLead(
+  id: number,
+  payload: {
+    notas?: string
+    valor_negociado?: number | null
+    clear_valor_negociado?: boolean
+    stage_id?: number
+    before_id?: number | null
+    after_id?: number | null
+    motivo_perda?: string | null
+    clear_motivo_perda?: boolean
+    razao_social?: string | null
+    nome_fantasia?: string | null
+    telefone?: string | null
+    email?: string | null
+    uf?: string | null
+    municipio_nome?: string | null
+    cnpj?: string | null
+    clear_cnpj?: boolean
+  },
+): Promise<CrmLead> {
+  const res = await apiFetch(`/api/crm/leads/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  })
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao atualizar lead'))
+  return res.json()
+}
+
+export async function putCrmStages(stages: CrmStageBatchItem[]): Promise<CrmStage[]> {
+  const res = await apiFetch('/api/crm/stages', {
+    method: 'PUT',
+    body: JSON.stringify({ stages }),
+  })
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao salvar funil'))
+  return res.json()
+}
+
+export async function fetchCrmLossReasons(): Promise<CrmLossReason[]> {
+  const res = await apiFetch('/api/crm/loss-reasons')
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao carregar motivos'))
+  return res.json()
+}
+
+export async function putCrmLossReasons(
+  items: { id?: number | null; nome: string }[],
+): Promise<CrmLossReason[]> {
+  const res = await apiFetch('/api/crm/loss-reasons', {
+    method: 'PUT',
+    body: JSON.stringify({ items }),
+  })
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao salvar motivos'))
+  return res.json()
+}
+
+export async function deleteCrmLead(id: number): Promise<void> {
+  const res = await apiFetch(`/api/crm/leads/${id}`, { method: 'DELETE' })
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao remover lead'))
+}
+
+export async function refreshCrmLead(id: number): Promise<CrmLead> {
+  const res = await apiFetch(`/api/crm/leads/${id}/refresh`, { method: 'POST' })
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao atualizar dados'))
+  return res.json()
+}
+
+export async function createCrmStage(nome: string, cor?: string | null): Promise<CrmStage> {
+  const res = await apiFetch('/api/crm/stages', {
+    method: 'POST',
+    body: JSON.stringify({ nome, cor: cor || null }),
+  })
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao criar coluna'))
+  return res.json()
+}
+
+export async function patchCrmStage(
+  id: number,
+  payload: {
+    nome?: string
+    cor?: string | null
+    posicao?: number
+    before_id?: number
+    after_id?: number
+  },
+): Promise<CrmStage> {
+  const res = await apiFetch(`/api/crm/stages/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  })
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao atualizar coluna'))
+  return res.json()
+}
+
+export async function deleteCrmStage(id: number, moveTo?: number | null): Promise<void> {
+  const qs = moveTo != null ? `?move_to=${moveTo}` : ''
+  const res = await apiFetch(`/api/crm/stages/${id}${qs}`, { method: 'DELETE' })
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao excluir coluna'))
+}
+
+export async function downloadCrmCsv(params?: {
+  q?: string
+  stage_id?: number | null
+}): Promise<void> {
+  const p = new URLSearchParams()
+  if (params?.q) p.set('q', params.q)
+  if (params?.stage_id != null) p.set('stage_id', String(params.stage_id))
+  const suffix = p.toString() ? `?${p}` : ''
+  const res = await apiFetch(`/api/crm/export${suffix}`)
+  if (redirectIfSubscriptionExpired(res)) {
+    throw new Error('Assinatura expirada. Renove para continuar.')
+  }
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao exportar CRM'))
+  const blob = await res.blob()
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `radar-crm-${new Date().toISOString().slice(0, 10)}.csv`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+}
+
+export function formatCnpj(cnpj?: string | null): string {
+  if (!cnpj) return '—'
   const d = cnpj.replace(/\D/g, '').padStart(14, '0')
+  if (d.replace(/0/g, '') === '' && !/\d/.test(cnpj)) return '—'
   return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}`
 }
 
@@ -608,7 +1419,7 @@ export function googleResearchUrl(item: Prospecto): string {
   if (!nome) {
     return `https://www.google.com/search?q=${encodeURIComponent('')}`
   }
-  return `https://www.google.com/search?q=${encodeURIComponent(`"${nome}"`)}`
+  return `https://www.google.com/search?q=${encodeURIComponent(nome)}`
 }
 
 /**
@@ -624,5 +1435,5 @@ export function googlePersonResearchUrl(
 ): string | null {
   const name = nome?.trim()
   if (!name) return null
-  return `https://www.google.com/search?q=${encodeURIComponent(`"${name}"`)}`
+  return `https://www.google.com/search?q=${encodeURIComponent(name)}`
 }

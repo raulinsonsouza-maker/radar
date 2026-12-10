@@ -409,6 +409,7 @@ export default function LandingChat() {
 
       saveFilters({
         ...defaultFilters,
+        setor: setor || '',
         ufs: selectedUfs,
         porte: porte || '',
       })
