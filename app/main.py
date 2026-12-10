@@ -1070,11 +1070,7 @@ def auth_google(payload: GoogleAuthRequest, request: Request):
         with get_conn() as conn, conn.cursor() as cur:
             cur.execute("UPDATE usuarios SET ultimo_login = NOW() WHERE id = %s", (user["id"],))
             conn.commit()
-        token = create_access_token(
-            int(user["id"]),
-            user["role"],
-            token_version=int(user.get("token_version") or 0),
-        )
+        token = create_access_token(user)
         return {
             "access_token": token,
             "token_type": "bearer",
@@ -1133,11 +1129,7 @@ def auth_google(payload: GoogleAuthRequest, request: Request):
         "trial_started",
         f"Trial {trial_days}d via Google",
     )
-    token = create_access_token(
-        int(row["id"]),
-        row["role"],
-        token_version=int(row.get("token_version") or 0),
-    )
+    token = create_access_token(row)
     return {
         "access_token": token,
         "token_type": "bearer",
