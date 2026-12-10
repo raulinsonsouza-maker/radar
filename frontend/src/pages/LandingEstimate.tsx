@@ -265,12 +265,13 @@ export default function LandingEstimate() {
         renew: false,
         ...getMetaClickIds(),
         attribution: getAttribution(),
-        qualification: {
-          lp: 'estime_seu_mercado',
-          ...(setorLabel ? { nicho: setorLabel } : {}),
-          ...(selectedUfs.length ? { uf: selectedUfs.join(',') } : {}),
-          ...(porte ? { porte } : {}),
-        },
+          qualification: {
+            lp: 'estime_seu_mercado',
+            ...(setorLabel ? { nicho: setorLabel } : { nicho: 'Todos os setores' }),
+            uf: selectedUfs.length ? selectedUfs.join(',') : 'BR',
+            ...(porte ? { porte } : {}),
+            ...(result ? { total_estimado: String(result.total_ativas) } : {}),
+          },
       })
 
       setSession(account.access_token, account.user)
