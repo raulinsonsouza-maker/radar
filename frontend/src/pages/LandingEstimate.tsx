@@ -93,10 +93,10 @@ const REGIOES: Regiao[] = [
 ]
 
 const PORTES = [
-  { codigo: '', label: 'Todos os portes', sub: 'Qualquer tamanho' },
-  { codigo: '01', label: 'Microempresa (ME)', sub: 'Até R$ 360 mil/ano' },
-  { codigo: '03', label: 'Pequena empresa (EPP)', sub: 'R$ 360 mil a R$ 4,8 mi/ano' },
-  { codigo: '05', label: 'Médio e grande porte', sub: 'Acima de R$ 4,8 mi/ano' },
+  { codigo: '', label: 'Todos os portes' },
+  { codigo: '01', label: 'Microempresa (ME)' },
+  { codigo: '03', label: 'Pequena empresa (EPP)' },
+  { codigo: '05', label: 'Médio e grande porte' },
 ]
 
 function onlyDigits(s: string): string {
@@ -326,10 +326,15 @@ export default function LandingEstimate() {
       <header className="le-header">
         <div className="le-wrap le-header__inner">
           <Link to="/" className="le-brand" aria-label="Radar Symbius">
-            <span className="le-brand__mark" aria-hidden="true" />
-            <span>Radar</span>
+            <svg className="le-brand__svg" viewBox="0 0 40 40" aria-hidden="true">
+              <path d="M20 5.5a14.5 14.5 0 1 1-10.25 4.25" />
+              <path d="M20 11a9 9 0 1 1-6.36 2.64" />
+              <path d="M20 16.25A3.75 3.75 0 1 1 16.25 20" />
+              <path d="M20 20 7 7" />
+            </svg>
+            <span className="le-brand__name">Symbius</span>
+            <span className="le-brand__product">Radar</span>
           </Link>
-          <span className="le-pill-badge">Estime seu mercado · Grátis</span>
         </div>
       </header>
 
@@ -463,7 +468,6 @@ export default function LandingEstimate() {
                     onClick={() => setPorte(p.codigo)}
                   >
                     <strong>{p.label}</strong>
-                    <span>{p.sub}</span>
                   </button>
                 ))}
               </div>
@@ -526,11 +530,8 @@ export default function LandingEstimate() {
                     setModalOpen(true)
                   }}
                 >
-                  Ver base completa grátis
+                  Acesse os dados dessas empresas
                 </button>
-                <p className="le-aside-cta__note">
-                  Crie sua conta em 30 segundos · 15 dias grátis sem cartão.
-                </p>
               </div>
             </div>
           </aside>
@@ -547,7 +548,7 @@ export default function LandingEstimate() {
             if (e.target === e.currentTarget && !submitting) setModalOpen(false)
           }}
         >
-          <form className="le-modal" onSubmit={onSubmit}>
+          <form className="le-modal" onSubmit={onSubmit} noValidate>
             <button
               type="button"
               className="le-modal__close"
@@ -581,6 +582,7 @@ export default function LandingEstimate() {
                 type="tel"
                 inputMode="tel"
                 autoComplete="tel"
+                maxLength={15}
                 placeholder="WhatsApp (com DDD)"
                 value={telefone}
                 onChange={(e) => setTelefone(maskPhone(e.target.value))}

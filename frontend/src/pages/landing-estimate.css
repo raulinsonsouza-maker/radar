@@ -45,41 +45,37 @@
 .le-brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   color: var(--le-ink);
   text-decoration: none;
   font-family: 'Space Grotesk', sans-serif;
-  font-size: 21px;
+  letter-spacing: -0.03em;
+}
+
+.le-brand__svg {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: var(--le-dark);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.le-brand__name {
+  font-size: 18px;
   font-weight: 700;
-  letter-spacing: -0.04em;
+  color: var(--le-ink);
 }
 
-.le-brand__mark {
-  width: 28px;
-  height: 28px;
-  border: 1.5px solid var(--le-dark);
-  border-radius: 50%;
-  position: relative;
-  display: grid;
-  place-items: center;
-}
-
-.le-brand__mark::before,
-.le-brand__mark::after {
-  content: '';
-  position: absolute;
-  border-radius: 50%;
-}
-
-.le-brand__mark::before {
-  inset: 5px;
-  border: 1px solid var(--le-amber-deep);
-}
-
-.le-brand__mark::after {
-  width: 4px;
-  height: 4px;
-  background: var(--le-amber-deep);
+.le-brand__product {
+  font-size: 13px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(231, 169, 87, 0.22);
+  color: var(--le-amber-deep);
 }
 
 .le-pill-badge {
