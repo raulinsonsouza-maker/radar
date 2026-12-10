@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   clearSavedFilters,
   createCrmLead,
@@ -63,40 +63,6 @@ function porteTag(item: Prospecto) {
   return formatPorte(item.porte, item.porte_descricao).slice(0, 8)
 }
 
-function FilterGroup({
-  index,
-  title,
-  open,
-  onToggle,
-  children,
-}: {
-  index: string
-  title: string
-  open: boolean
-  onToggle: () => void
-  children: ReactNode
-}) {
-  return (
-    <div className={`filter-group ${open ? 'filter-group--open' : ''}`}>
-      <button
-        className="filter-group__toggle"
-        type="button"
-        aria-expanded={open}
-        onClick={onToggle}
-      >
-        <span>
-          <i>{index}</i>
-          {title}
-        </span>
-        <svg viewBox="0 0 16 16" aria-hidden="true">
-          <path d="m4 6 4 4 4-4" />
-        </svg>
-      </button>
-      <div className="filter-group__body">{children}</div>
-    </div>
-  )
-}
-
 export default function ProspectosBruno() {
   const { user } = useAuth()
   const canExport =
@@ -113,10 +79,14 @@ export default function ProspectosBruno() {
   const [nichoQuery, setNichoQuery] = useState('')
   const [subnichoQuery, setSubnichoQuery] = useState('')
   const [commandQuery, setCommandQuery] = useState(() => loadSavedFilters().q)
-  const [openGroups, setOpenGroups] = useState({
-    setor: true,
-    loc: true,
-    porte: true,
+  const [activeStep, setActiveStep] = useState<1 | 2 | 3 | null>(1)
+  const [completedSteps, setCompletedSteps] = useState<{ 1: boolean; 2: boolean; 3: boolean }>(() => {
+    const saved = loadSavedFilters()
+    return {
+      1: saved.setores.length > 0,
+      2: saved.ufs.length > 0 || saved.municipios.length > 0,
+      3: Boolean(saved.porte),
+    }
   })
   const [advOpen, setAdvOpen] = useState(false)
   const [expanded, setExpanded] = useState<string | null>(null)
@@ -202,10 +172,67 @@ export default function ProspectosBruno() {
     )
   }, [setorQuery])
 
-  const selectedSetorObj = useMemo(
-    () => SETORES.find((s) => s.slug === filters.setor) || null,
-    [filters.setor],
+  const selectedSetoresObjs = useMemo(
+    () => SETORES.filter((s) => filters.setores.includes(s.slug)),
+    [filters.setores],
   )
+
+  function toggleSetor(slug: string) {
+    setFilters((prev) => ({
+      ...prev,
+      setores: prev.setores.includes(slug)
+        ? prev.setores.filter((s) => s !== slug)
+        : [...prev.setores, slug],
+    }))
+  }
+
+  function advanceFromStep(step: 1 | 2) {
+    setCompletedSteps((prev) => ({ ...prev, [step]: true }))
+    setActiveStep(step === 1 ? 2 : 3)
+  }
+
+  function pickPorte(codigo: string) {
+    update('porte', codigo)
+    setCompletedSteps((prev) => ({ ...prev, 3: true }))
+    setActiveStep(null)
+  }
+
+  const step1Summary = useMemo(() => {
+    if (selectedSetoresObjs.length === 0) {
+      return completedSteps[1] ? 'Todos os setores' : 'Escolha um ou mais setores'
+    }
+    if (selectedSetoresObjs.length === 1) return selectedSetoresObjs[0].nome
+    if (selectedSetoresObjs.length === 2) {
+      return `${selectedSetoresObjs[0].nome}, ${selectedSetoresObjs[1].nome}`
+    }
+    return `${selectedSetoresObjs[0].nome}, ${selectedSetoresObjs[1].nome} (+${selectedSetoresObjs.length - 2})`
+  }, [selectedSetoresObjs, completedSteps])
+
+  const step2Summary = useMemo(() => {
+    const parts: string[] = []
+    if (filters.ufs.length > 0) {
+      parts.push(
+        filters.ufs.length <= 3
+          ? filters.ufs.join(', ')
+          : `${filters.ufs.slice(0, 3).join(', ')} (+${filters.ufs.length - 3})`,
+      )
+    }
+    if (filters.municipios.length > 0) {
+      parts.push(
+        filters.municipios.length === 1
+          ? '1 cidade'
+          : `${filters.municipios.length} cidades`,
+      )
+    }
+    if (parts.length > 0) return parts.join(' • ')
+    return completedSteps[2] ? 'Brasil todo' : 'Estados ou cidades'
+  }, [filters.ufs, filters.municipios, completedSteps])
+
+  const step3Summary = useMemo(() => {
+    const found = APP_PORTES.find((p) => p.codigo === filters.porte)
+    if (filters.porte && found) return `${found.sigla} · ${found.desc}`
+    return completedSteps[3] ? 'Todos os portes' : 'ME, EPP, Média+'
+  }, [filters.porte, completedSteps])
 
   function toggleUf(uf: string) {
     setFilters((prev) => ({
@@ -254,16 +281,6 @@ export default function ProspectosBruno() {
     if (filters.capital_min || filters.capital_max) n += 1
     return n
   }, [filters])
-
-  const activeFilterCount = useMemo(() => {
-    let n = advancedActiveCount
-    if (filters.setor) n += 1
-    if (filters.ufs.length) n += 1
-    if (filters.municipios.length) n += 1
-    if (filters.porte) n += 1
-    if (filters.q.trim()) n += 1
-    return n
-  }, [filters, advancedActiveCount])
 
   const phoneCoverage = useMemo(() => {
     if (!items.length) return 0
@@ -488,11 +505,11 @@ export default function ProspectosBruno() {
       },
     })
   }
-  if (selectedSetorObj) {
+  for (const s of selectedSetoresObjs) {
     activeChips.push({
-      key: 'setor',
-      label: selectedSetorObj.nome,
-      clear: () => update('setor', ''),
+      key: `setor-${s.slug}`,
+      label: s.nome,
+      clear: () => toggleSetor(s.slug),
     })
   }
   for (const uf of filters.ufs) {
@@ -640,11 +657,6 @@ export default function ProspectosBruno() {
     <div className="prospectos-bruno">
       <section className="app-page-head">
         <div>
-          <div className="app-breadcrumb">
-            <span>Radar</span>
-            <i>/</i>
-            <b>Explorar mercado</b>
-          </div>
           <h1>Explore seu mercado.</h1>
           <p>Combine sinais para encontrar as empresas certas para sua próxima abordagem.</p>
         </div>
@@ -706,7 +718,6 @@ export default function ProspectosBruno() {
               <h2>Refine os sinais</h2>
             </div>
             <div className="filter-panel__head-right">
-              <span className="filter-count">{activeFilterCount}</span>
               <button
                 type="button"
                 className="filter-panel__collapse"
@@ -721,145 +732,232 @@ export default function ProspectosBruno() {
 
           <div className="filter-panel__body" id="filter-panel-body">
           <div className="filter-panel__scroll">
-          <FilterGroup
-            index="01"
-            title="Setor"
-            open={openGroups.setor}
-            onToggle={() => setOpenGroups((g) => ({ ...g, setor: !g.setor }))}
+          {/* PASSO 1: SETORES */}
+          <section
+            className={`vf-step ${activeStep === 1 ? 'is-open' : ''} ${completedSteps[1] && activeStep !== 1 ? 'is-done' : ''}`}
           >
-            <div className="vf-sector-search">
-              <input
-                type="search"
-                className="app-field"
-                placeholder="Buscar setor (ex.: clínicas, agro, software…)"
-                value={setorQuery}
-                onChange={(e) => setSetorQuery(e.target.value)}
-                aria-label="Filtrar setores"
-              />
-            </div>
-            <div className="vf-sector-list" role="listbox" aria-label="Setores">
-              <button
-                type="button"
-                role="option"
-                aria-selected={filters.setor === ''}
-                className={`vf-sector-item ${filters.setor === '' ? 'is-selected' : ''}`}
-                onClick={() => update('setor', '')}
-              >
-                <span className="vf-sector-item__icon">
-                  <SectorIcon slug="todos" />
-                </span>
-                <span className="vf-sector-item__label">Todos os setores</span>
-              </button>
-              {filteredSetores.map((s) => {
-                const active = filters.setor === s.slug
-                return (
+            <button
+              type="button"
+              className="vf-step__head"
+              aria-expanded={activeStep === 1}
+              onClick={() => setActiveStep((cur) => (cur === 1 ? null : 1))}
+            >
+              <span className="vf-step__badge">
+                {completedSteps[1] && activeStep !== 1 ? '✓' : '1'}
+              </span>
+              <span className="vf-step__meta">
+                <strong>Setores</strong>
+                {activeStep !== 1 && <small>{step1Summary}</small>}
+              </span>
+              <i className="vf-step__chev">{activeStep === 1 ? '−' : '+'}</i>
+            </button>
+
+            {activeStep === 1 && (
+              <div className="vf-step__body">
+                <div className="vf-sector-search">
+                  <input
+                    type="search"
+                    className="app-field"
+                    placeholder="Buscar setor (ex.: clínicas, agro, software…)"
+                    value={setorQuery}
+                    onChange={(e) => setSetorQuery(e.target.value)}
+                    aria-label="Filtrar setores"
+                  />
+                </div>
+                <div className="vf-sector-list" role="listbox" aria-multiselectable="true" aria-label="Setores">
                   <button
-                    key={s.slug}
                     type="button"
                     role="option"
-                    aria-selected={active}
-                    className={`vf-sector-item ${active ? 'is-selected' : ''}`}
-                    onClick={() => update('setor', active ? '' : s.slug)}
+                    aria-selected={filters.setores.length === 0}
+                    className={`vf-sector-item ${filters.setores.length === 0 ? 'is-selected' : ''}`}
+                    onClick={() => update('setores', [])}
                   >
                     <span className="vf-sector-item__icon">
-                      <SectorIcon slug={s.slug} />
+                      <SectorIcon slug="todos" />
                     </span>
-                    <span className="vf-sector-item__label">{s.nome}</span>
+                    <span className="vf-sector-item__label">Todos os setores</span>
+                    <span className="vf-sector-item__check">
+                      {filters.setores.length === 0 ? '✓' : ''}
+                    </span>
                   </button>
-                )
-              })}
-              {filteredSetores.length === 0 && (
-                <p className="vf-empty-hint">Nenhum setor encontrado para "{setorQuery}".</p>
-              )}
-            </div>
-          </FilterGroup>
-
-          <FilterGroup
-            index="02"
-            title="Onde eles estão?"
-            open={openGroups.loc}
-            onToggle={() => setOpenGroups((g) => ({ ...g, loc: !g.loc }))}
-          >
-            <div className="vf-region-chips" role="group" aria-label="Regiões do Brasil">
-              {REGIOES.map((reg) => {
-                const isBrasil = reg.ufs.length === 0
-                const isActive = isBrasil
-                  ? filters.ufs.length === 0
-                  : reg.ufs.every((u) => filters.ufs.includes(u))
-                return (
-                  <button
-                    key={reg.id}
-                    type="button"
-                    className={`vf-region-chip ${isActive ? 'is-active' : ''}`}
-                    onClick={() => (isBrasil ? update('ufs', []) : toggleRegiao(reg.ufs))}
-                  >
-                    {reg.nome}
-                  </button>
-                )
-              })}
-            </div>
-
-            <div className="vf-map-box">
-              <BrazilMap selectedUfs={filters.ufs} onToggleUf={toggleUf} />
-              <div className="vf-map-foot">
-                <span>
-                  {filters.ufs.length === 0
-                    ? 'Brasil inteiro'
-                    : filters.ufs.length === 1
-                      ? nomeUf(filters.ufs[0])
-                      : `${filters.ufs.length} estados: ${filters.ufs.slice(0, 4).join(', ')}${filters.ufs.length > 4 ? '…' : ''}`}
-                </span>
-                {filters.ufs.length > 0 && (
+                  {filteredSetores.map((s) => {
+                    const active = filters.setores.includes(s.slug)
+                    return (
+                      <button
+                        key={s.slug}
+                        type="button"
+                        role="option"
+                        aria-selected={active}
+                        className={`vf-sector-item ${active ? 'is-selected' : ''}`}
+                        onClick={() => toggleSetor(s.slug)}
+                      >
+                        <span className="vf-sector-item__icon">
+                          <SectorIcon slug={s.slug} />
+                        </span>
+                        <span className="vf-sector-item__label">{s.nome}</span>
+                        <span className="vf-sector-item__check">{active ? '✓' : ''}</span>
+                      </button>
+                    )
+                  })}
+                  {filteredSetores.length === 0 && (
+                    <p className="vf-empty-hint">Nenhum setor encontrado para "{setorQuery}".</p>
+                  )}
+                </div>
+                <div className="vf-step__foot">
+                  <span className="vf-step__hint">
+                    {filters.setores.length === 0
+                      ? 'Selecione 1 ou mais setores'
+                      : `${filters.setores.length} selecionado(s)`}
+                  </span>
                   <button
                     type="button"
-                    className="vf-map-clear"
-                    onClick={() => update('ufs', [])}
+                    className="vf-step__next"
+                    onClick={() => advanceFromStep(1)}
                   >
-                    Limpar
+                    Avançar →
                   </button>
-                )}
+                </div>
               </div>
-            </div>
+            )}
+          </section>
 
-            <MultiPick
-              label="Cidade / Município"
-              placeholder={
-                filters.ufs.length
-                  ? 'Digite ao menos 2 letras…'
-                  : 'Digite o nome da cidade…'
-              }
-              selected={filters.municipios}
-              options={[]}
-              loadOptions={loadCityOptions}
-              onChange={(municipios) => update('municipios', municipios)}
-            />
-          </FilterGroup>
-
-          <FilterGroup
-            index="03"
-            title="Porte da empresa"
-            open={openGroups.porte}
-            onToggle={() => setOpenGroups((g) => ({ ...g, porte: !g.porte }))}
+          {/* PASSO 2: ONDE ELES ESTÃO? */}
+          <section
+            className={`vf-step ${activeStep === 2 ? 'is-open' : ''} ${completedSteps[2] && activeStep !== 2 ? 'is-done' : ''}`}
           >
-            <div className="vf-porte-grid" role="radiogroup" aria-label="Porte da empresa">
-              {APP_PORTES.map((p) => {
-                const active = filters.porte === p.codigo
-                return (
+            <button
+              type="button"
+              className="vf-step__head"
+              aria-expanded={activeStep === 2}
+              onClick={() => setActiveStep((cur) => (cur === 2 ? null : 2))}
+            >
+              <span className="vf-step__badge">
+                {completedSteps[2] && activeStep !== 2 ? '✓' : '2'}
+              </span>
+              <span className="vf-step__meta">
+                <strong>Onde eles estão?</strong>
+                {activeStep !== 2 && <small>{step2Summary}</small>}
+              </span>
+              <i className="vf-step__chev">{activeStep === 2 ? '−' : '+'}</i>
+            </button>
+
+            {activeStep === 2 && (
+              <div className="vf-step__body">
+                <div className="vf-region-chips" role="group" aria-label="Regiões do Brasil">
+                  {REGIOES.map((reg) => {
+                    const isBrasil = reg.ufs.length === 0
+                    const isActive = isBrasil
+                      ? filters.ufs.length === 0
+                      : reg.ufs.every((u) => filters.ufs.includes(u))
+                    return (
+                      <button
+                        key={reg.id}
+                        type="button"
+                        className={`vf-region-chip ${isActive ? 'is-active' : ''}`}
+                        onClick={() => (isBrasil ? update('ufs', []) : toggleRegiao(reg.ufs))}
+                      >
+                        {reg.nome}
+                      </button>
+                    )
+                  })}
+                </div>
+
+                <div className="vf-map-box">
+                  <BrazilMap selectedUfs={filters.ufs} onToggleUf={toggleUf} />
+                  <div className="vf-map-foot">
+                    <span>
+                      {filters.ufs.length === 0
+                        ? 'Brasil inteiro'
+                        : filters.ufs.length === 1
+                          ? nomeUf(filters.ufs[0])
+                          : `${filters.ufs.length} estados: ${filters.ufs.slice(0, 4).join(', ')}${filters.ufs.length > 4 ? '…' : ''}`}
+                    </span>
+                    {filters.ufs.length > 0 && (
+                      <button
+                        type="button"
+                        className="vf-map-clear"
+                        onClick={() => update('ufs', [])}
+                      >
+                        Limpar
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <MultiPick
+                  label="Cidade / Município"
+                  placeholder={
+                    filters.ufs.length
+                      ? 'Digite ao menos 2 letras…'
+                      : 'Digite o nome da cidade…'
+                  }
+                  selected={filters.municipios}
+                  options={[]}
+                  loadOptions={loadCityOptions}
+                  onChange={(municipios) => update('municipios', municipios)}
+                />
+
+                <div className="vf-step__foot">
+                  <span className="vf-step__hint">
+                    {filters.ufs.length === 0 && filters.municipios.length === 0
+                      ? 'Todo o Brasil'
+                      : `${filters.ufs.length} UF(s) · ${filters.municipios.length} cidade(s)`}
+                  </span>
                   <button
-                    key={p.codigo || 'todos'}
                     type="button"
-                    role="radio"
-                    aria-checked={active}
-                    className={`vf-porte-btn ${active ? 'is-active' : ''}`}
-                    onClick={() => update('porte', p.codigo)}
+                    className="vf-step__next"
+                    onClick={() => advanceFromStep(2)}
                   >
-                    <strong>{p.sigla}</strong>
-                    <small>{p.desc}</small>
+                    Avançar →
                   </button>
-                )
-              })}
-            </div>
-          </FilterGroup>
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* PASSO 3: PORTE DA EMPRESA */}
+          <section
+            className={`vf-step ${activeStep === 3 ? 'is-open' : ''} ${completedSteps[3] && activeStep !== 3 ? 'is-done' : ''}`}
+          >
+            <button
+              type="button"
+              className="vf-step__head"
+              aria-expanded={activeStep === 3}
+              onClick={() => setActiveStep((cur) => (cur === 3 ? null : 3))}
+            >
+              <span className="vf-step__badge">
+                {completedSteps[3] && activeStep !== 3 ? '✓' : '3'}
+              </span>
+              <span className="vf-step__meta">
+                <strong>Porte da empresa</strong>
+                {activeStep !== 3 && <small>{step3Summary}</small>}
+              </span>
+              <i className="vf-step__chev">{activeStep === 3 ? '−' : '+'}</i>
+            </button>
+
+            {activeStep === 3 && (
+              <div className="vf-step__body">
+                <div className="vf-porte-grid" role="radiogroup" aria-label="Porte da empresa">
+                  {APP_PORTES.map((p) => {
+                    const active = filters.porte === p.codigo
+                    return (
+                      <button
+                        key={p.codigo || 'todos'}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        className={`vf-porte-btn ${active ? 'is-active' : ''}`}
+                        onClick={() => pickPorte(p.codigo)}
+                      >
+                        <strong>{p.sigla}</strong>
+                        <small>{p.desc}</small>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+          </section>
 
           <section className={`vf-advanced ${advOpen ? 'is-open' : ''}`}>
             <button

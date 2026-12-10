@@ -516,11 +516,17 @@ def build_filters(
         if parts:
             clauses.append("(" + " OR ".join(parts) + ")")
 
-    setor_clean = (setor or "").strip().lower()
-    if setor_clean:
+    setor_slugs = [s.strip().lower() for s in _as_list(setor) if s and s.strip()]
+    if setor_slugs:
         from app.market_estimate import SETORES_CNAE
 
-        prefixes = SETORES_CNAE.get(setor_clean)
+        prefixes: list[str] = []
+        seen_p: set[str] = set()
+        for slug in setor_slugs:
+            for p in SETORES_CNAE.get(slug) or ():
+                if p not in seen_p:
+                    seen_p.add(p)
+                    prefixes.append(p)
         if prefixes:
             s_parts = ["e.cnae_fiscal_principal LIKE %s" for _ in prefixes]
             clauses.append("(" + " OR ".join(s_parts) + ")")
@@ -1324,6 +1330,47 @@ def api_email_unsubscribe_post(payload: EmailUnsubscribeRequest):
     }
 
 
+_MUNICIPIOS_CACHE: dict[str, Any] = {"ts": 0.0, "rows": []}
+_MUNICIPIOS_TTL = 86400.0
+
+
+def _strip_accents(text: str) -> str:
+    import unicodedata
+
+    nfkd = unicodedata.normalize("NFKD", text)
+    return "".join(ch for ch in nfkd if not unicodedata.combining(ch)).lower()
+
+
+def _load_municipios_cache() -> list[dict[str, Any]]:
+    now = time.monotonic()
+    cached = _MUNICIPIOS_CACHE["rows"]
+    if cached and (now - _MUNICIPIOS_CACHE["ts"]) < _MUNICIPIOS_TTL:
+        return cached
+    with get_conn() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT m.codigo, m.nome, e.uf, COUNT(*) AS qtd
+            FROM municipios m
+            JOIN estabelecimentos e ON e.municipio = m.codigo
+            GROUP BY m.codigo, m.nome, e.uf
+            ORDER BY qtd DESC, m.nome
+            """
+        )
+        rows = [
+            {
+                "codigo": r["codigo"],
+                "nome": r["nome"],
+                "uf": r["uf"],
+                "qtd": r["qtd"],
+                "norm": _strip_accents(r["nome"] or ""),
+            }
+            for r in cur.fetchall()
+        ]
+    _MUNICIPIOS_CACHE["rows"] = rows
+    _MUNICIPIOS_CACHE["ts"] = now
+    return rows
+
+
 @app.get("/api/municipios")
 def search_municipios(
     q: str = Query(..., min_length=1),
@@ -1331,36 +1378,32 @@ def search_municipios(
     limit: int = Query(40, ge=1, le=80),
     _: dict[str, Any] = Depends(require_active_user),
 ):
-    """Busca rápida de cidades por nome (e opcionalmente por UF)."""
-    term = q.strip()
+    """Busca instantânea de cidades em memória (com normalização sem acento)."""
+    term = _strip_accents(q.strip())
     if not term:
         return []
 
-    ufs = [u.upper() for u in _as_list(uf)]
-    clauses = ["m.nome ILIKE %s"]
-    params: list[Any] = [f"%{term}%"]
-    if ufs:
-        placeholders = ", ".join(["%s"] * len(ufs))
-        clauses.append(f"e.uf IN ({placeholders})")
-        params.extend(ufs)
+    ufs = {u.upper() for u in _as_list(uf)}
+    rows = _load_municipios_cache()
 
-    where = " AND ".join(clauses)
-    params.append(limit)
+    starts: list[dict[str, Any]] = []
+    contains: list[dict[str, Any]] = []
+    for r in rows:
+        if ufs and r["uf"] not in ufs:
+            continue
+        norm = r["norm"]
+        if norm.startswith(term):
+            starts.append(r)
+        elif term in norm:
+            contains.append(r)
+        if len(starts) >= limit:
+            break
 
-    with get_conn() as conn, conn.cursor() as cur:
-        cur.execute(
-            f"""
-            SELECT m.codigo, m.nome, e.uf, COUNT(*) AS qtd
-            FROM municipios m
-            JOIN estabelecimentos e ON e.municipio = m.codigo
-            WHERE {where}
-            GROUP BY m.codigo, m.nome, e.uf
-            ORDER BY qtd DESC, m.nome
-            LIMIT %s
-            """,
-            params,
-        )
-        return cur.fetchall()
+    matched = (starts + contains)[:limit]
+    return [
+        {"codigo": r["codigo"], "nome": r["nome"], "uf": r["uf"], "qtd": r["qtd"]}
+        for r in matched
+    ]
 
 
 @app.get("/api/meta")
@@ -1577,7 +1620,7 @@ def search_prospectos(
     situacao: Optional[str] = Query("02"),
     uf: Optional[list[str]] = Query(None),
     municipio: Optional[list[str]] = Query(None),
-    setor: Optional[str] = None,
+    setor: Optional[list[str]] = Query(None),
     cnae: Optional[str] = None,
     nicho: Optional[list[str]] = Query(None),
     natureza: Optional[str] = None,
@@ -1859,7 +1902,7 @@ def export_prospectos(
     situacao: Optional[str] = Query("02"),
     uf: Optional[list[str]] = Query(None),
     municipio: Optional[list[str]] = Query(None),
-    setor: Optional[str] = None,
+    setor: Optional[list[str]] = Query(None),
     cnae: Optional[str] = None,
     nicho: Optional[list[str]] = Query(None),
     natureza: Optional[str] = None,

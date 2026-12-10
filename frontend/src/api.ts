@@ -122,7 +122,7 @@ export type Filters = {
   situacao: string
   ufs: string[]
   municipios: string[]
-  setor: string
+  setores: string[]
   nicho: string[]
   subnicho: string[]
   cnae: string
@@ -151,7 +151,7 @@ export const defaultFilters: Filters = {
   situacao: '02',
   ufs: [],
   municipios: [],
-  setor: '',
+  setores: [],
   nicho: [],
   subnicho: [],
   cnae: '',
@@ -223,6 +223,7 @@ export function loadSavedFilters(): Filters {
     const parsed = JSON.parse(raw) as Partial<Filters> & {
       uf?: string
       municipio?: string
+      setor?: string | string[]
       nicho?: string | string[]
       subnicho?: string | string[]
     }
@@ -232,6 +233,7 @@ export function loadSavedFilters(): Filters {
       situacao: '02',
       ufs: asStringList(parsed.ufs ?? parsed.uf),
       municipios: asStringList(parsed.municipios ?? parsed.municipio),
+      setores: asStringList(parsed.setores ?? parsed.setor),
       nicho: asStringList(parsed.nicho),
       subnicho: asStringList(parsed.subnicho),
       page: typeof parsed.page === 'number' && parsed.page > 0 ? parsed.page : 1,
@@ -307,7 +309,6 @@ function toParams(filters: Filters, forExport = false): URLSearchParams {
   const entries: [string, string | number | boolean][] = [
     ['q', filters.q],
     ['situacao', '02'],
-    ['setor', filters.setor],
     ['cnae', filters.cnae],
     ['natureza', filters.natureza],
     ['natureza_grupo', filters.natureza ? '' : filters.natureza_grupo],
@@ -327,6 +328,7 @@ function toParams(filters: Filters, forExport = false): URLSearchParams {
     }
   }
 
+  for (const s of filters.setores) p.append('setor', s)
   for (const slug of effectiveNichoSlugs(filters)) p.append('nicho', slug)
   for (const uf of filters.ufs) p.append('uf', uf)
   for (const mun of filters.municipios) p.append('municipio', mun)
