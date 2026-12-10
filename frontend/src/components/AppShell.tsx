@@ -11,16 +11,31 @@ export function AppShell() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [trialDismissed, setTrialDismissed] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem('radar.trialBannerDismissed') === '1'
+    } catch {
+      return false
+    }
+  })
   const menuRef = useRef<HTMLDivElement>(null)
   const daysLeft = user?.subscription?.days_left
   const subStatus = user?.subscription?.status
   const isTrialing = subStatus === 'trialing'
   const showExpiryBanner =
+    !trialDismissed &&
     user != null &&
     user.role !== 'admin' &&
     typeof daysLeft === 'number' &&
     !user.subscription?.expired &&
     (isTrialing || daysLeft <= 4)
+
+  function dismissTrialBanner() {
+    setTrialDismissed(true)
+    try {
+      sessionStorage.setItem('radar.trialBannerDismissed', '1')
+    } catch {}
+  }
 
   const initials = (user?.nome || 'U')
     .split(/\s+/)
@@ -163,13 +178,26 @@ export function AppShell() {
 
       <div className="bruno-outlet">
         {showExpiryBanner && (
-          <div className="banner bruno-trial-banner">
-            {isTrialing
-              ? `Restam ${daysLeft} dia(s) de teste.`
-              : `Seu acesso expira em ${daysLeft} dia(s).`}{' '}
-            <Link to="/checkout?renew=1">
-              {isTrialing ? 'Assinar agora' : 'Renovar agora'}
-            </Link>
+          <div className="banner bruno-trial-banner" role="status">
+            <span className="bruno-trial-banner__text">
+              {isTrialing
+                ? `Restam ${daysLeft} dia(s) de teste.`
+                : `Seu acesso expira em ${daysLeft} dia(s).`}
+            </span>
+            <div className="bruno-trial-banner__actions">
+              <Link to="/checkout?renew=1">
+                {isTrialing ? 'Assinar agora' : 'Renovar agora'}
+              </Link>
+              <button
+                type="button"
+                className="bruno-trial-banner__close"
+                onClick={dismissTrialBanner}
+                aria-label="Fechar aviso"
+                title="Fechar aviso"
+              >
+                ×
+              </button>
+            </div>
           </div>
         )}
         {user?.role === 'admin' && locationAdminNav()}

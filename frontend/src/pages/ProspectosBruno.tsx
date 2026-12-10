@@ -26,7 +26,7 @@ import { BrazilMap } from '../components/BrazilMap'
 import { MultiPick } from '../components/MultiPick'
 import { SectorIcon } from '../components/SectorIcon'
 import { SuggestPick } from '../components/SuggestPick'
-import { PORTES, REGIOES, SETORES } from '../components/marketEstimateShared'
+import { REGIOES, SETORES } from '../components/marketEstimateShared'
 import { ProspectResultCardB } from '../components/prospectCards'
 
 const AVATAR_TONES = [
@@ -48,6 +48,13 @@ function companyInitial(item: Prospecto) {
   const name = (item.nome_fantasia || item.razao_social || '?').trim()
   return name.charAt(0).toUpperCase()
 }
+
+const APP_PORTES = [
+  { codigo: '', sigla: 'Todos', desc: 'Qualquer porte' },
+  { codigo: '01', sigla: 'ME', desc: 'Microempresa' },
+  { codigo: '03', sigla: 'EPP', desc: 'Pequena empresa' },
+  { codigo: '05', sigla: 'Média+', desc: 'Médio e grande porte' },
+] as const
 
 function porteTag(item: Prospecto) {
   if (item.porte === '01') return 'ME'
@@ -835,7 +842,7 @@ export default function ProspectosBruno() {
             onToggle={() => setOpenGroups((g) => ({ ...g, porte: !g.porte }))}
           >
             <div className="vf-porte-grid" role="radiogroup" aria-label="Porte da empresa">
-              {PORTES.map((p) => {
+              {APP_PORTES.map((p) => {
                 const active = filters.porte === p.codigo
                 return (
                   <button
@@ -846,7 +853,8 @@ export default function ProspectosBruno() {
                     className={`vf-porte-btn ${active ? 'is-active' : ''}`}
                     onClick={() => update('porte', p.codigo)}
                   >
-                    <strong>{p.label}</strong>
+                    <strong>{p.sigla}</strong>
+                    <small>{p.desc}</small>
                   </button>
                 )
               })}

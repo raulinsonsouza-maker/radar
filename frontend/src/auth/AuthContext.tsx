@@ -13,15 +13,18 @@ import {
   getStoredUser,
   getToken,
   loginRequest,
+  logoutRequest,
   setSession,
+  verifyMfaRequest,
   type AuthUser,
 } from '../api'
 
 type AuthContextValue = {
   user: AuthUser | null
   loading: boolean
-  login: (email: string, password: string) => Promise<AuthUser>
-  logout: () => void
+  login: (email: string, password: string) => Promise<AuthUser | { mfa_required: true; mfa_token: string }>
+  verifyMfa: (mfaToken: string, code: string) => Promise<AuthUser>
+  logout: () => Promise<void>
   refresh: () => Promise<void>
 }
 
@@ -56,19 +59,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (email: string, password: string) => {
     const data = await loginRequest(email, password)
+    if ('mfa_required' in data && data.mfa_required) {
+      return { mfa_required: true as const, mfa_token: data.mfa_token }
+    }
     setSession(data.access_token, data.user)
+    try { sessionStorage.removeItem('radar.trialBannerDismissed') } catch {}
     setUser(data.user)
     return data.user
   }, [])
 
-  const logout = useCallback(() => {
+  const verifyMfa = useCallback(async (mfaToken: string, code: string) => {
+    const data = await verifyMfaRequest(mfaToken, code)
+    setSession(data.access_token, data.user)
+    try { sessionStorage.removeItem('radar.trialBannerDismissed') } catch {}
+    setUser(data.user)
+    return data.user
+  }, [])
+
+  const logout = useCallback(async () => {
+    await logoutRequest()
     clearSession()
+    try { sessionStorage.removeItem('radar.trialBannerDismissed') } catch {}
     setUser(null)
   }, [])
 
   const value = useMemo(
-    () => ({ user, loading, login, logout, refresh }),
-    [user, loading, login, logout, refresh],
+    () => ({ user, loading, login, verifyMfa, logout, refresh }),
+    [user, loading, login, verifyMfa, logout, refresh],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
