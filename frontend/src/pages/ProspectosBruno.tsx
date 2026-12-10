@@ -1449,22 +1449,22 @@ export default function ProspectosBruno() {
                                       className="crm-row-btn is-saved"
                                       href={`/app/crm?lead=${leadId}`}
                                       onClick={(e) => e.stopPropagation()}
-                                      title="Abrir no CRM"
+                                      title="Abrir lead no CRM"
                                     >
-                                      CRM
+                                      Ver no CRM
                                     </a>
                                   ) : (
                                     <button
                                       type="button"
                                       className="crm-row-btn"
                                       disabled={saving}
-                                      title="Salvar no CRM"
+                                      title="Adicionar empresa no CRM"
                                       onClick={(e) => {
                                         e.stopPropagation()
                                         void saveToCrm(item)
                                       }}
                                     >
-                                      {saving ? '…' : '+ CRM'}
+                                      {saving ? 'Adicionando…' : 'Adicionar no CRM'}
                                     </button>
                                   )}
                                   <button
