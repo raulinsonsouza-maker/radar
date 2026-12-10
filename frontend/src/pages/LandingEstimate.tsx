@@ -538,6 +538,24 @@ export default function LandingEstimate() {
         </div>
       </main>
 
+      <div className="le-mobile-bar" role="region" aria-label="Resumo do mercado">
+        <div className="le-mobile-bar__info">
+          <strong>{result ? fmt(result.total_ativas) : '…'}</strong>
+          <span>empresas ativas</span>
+        </div>
+        <button
+          type="button"
+          className="le-mobile-bar__cta"
+          onClick={() => {
+            setError(null)
+            setAlreadyExists(false)
+            setModalOpen(true)
+          }}
+        >
+          Acessar dados
+        </button>
+      </div>
+
       {modalOpen && (
         <div
           className="le-modal-backdrop"
