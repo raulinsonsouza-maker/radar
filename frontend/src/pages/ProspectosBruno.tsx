@@ -290,26 +290,10 @@ export default function ProspectosBruno() {
     return n
   }, [filters])
 
-  const phoneCoverage = useMemo(() => {
-    if (!items.length) return 0
-    const withPhone = items.filter((i) => i.telefone || i.telefone_2).length
-    return Math.round((withPhone / items.length) * 1000) / 10
-  }, [items])
-
-  const territory = useMemo(() => {
-    const counts = new Map<string, number>()
-    for (const item of items) {
-      const uf = item.uf || '?'
-      counts.set(uf, (counts.get(uf) || 0) + 1)
-    }
-    const rows = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4)
-    const max = rows[0]?.[1] || 1
-    return rows.map(([uf, count]) => ({
-      uf,
-      count,
-      pct: Math.round((count / max) * 100),
-    }))
-  }, [items])
+  const savedOnPageCount = useMemo(
+    () => items.filter((item) => Boolean(crmLeadIdFor(item))).length,
+    [items, crmMap],
+  )
 
   async function runSearch(next: Filters = filters) {
     setLoading(true)
@@ -1246,74 +1230,46 @@ export default function ProspectosBruno() {
         </aside>
 
         <section className="results-area" aria-label="Resultados da busca">
-          <div className="market-overview">
-            <article className="metric-card metric-card--main">
-              <div className="metric-card__label">
-                <span>EMPRESAS ENCONTRADAS</span>
+          <div className="prospect-summary">
+            <div className="prospect-summary__stat">
+              <span className="prospect-summary__label">
                 <i className="pulse-dot" />
-              </div>
-              <div className="metric-card__value">
-                <strong>
-                  {loading
-                    ? '…'
-                    : searched
-                      ? total.toLocaleString('pt-BR')
-                      : '—'}
-                </strong>
-              </div>
+                Empresas encontradas
+              </span>
+              <strong>
+                {loading
+                  ? '…'
+                  : searched
+                    ? total.toLocaleString('pt-BR')
+                    : '—'}
+              </strong>
               <small>
                 {searched && totalIsCapped
-                  ? 'Estimativa da base ativa nos critérios atuais'
-                  : 'Base ativa dentro dos critérios atuais'}
+                  ? 'Estimativa na base ativa'
+                  : 'Ativas nos critérios atuais'}
               </small>
-            </article>
+            </div>
 
-            <article className="metric-card">
-              <div className="metric-card__label">
-                <span>COBERTURA DE CONTATO</span>
-                <b>PÁGINA</b>
-              </div>
-              <div className="metric-card__value">
-                <strong>{searched && items.length ? `${phoneCoverage}%` : '—'}</strong>
-              </div>
-              <small>
-                {searched && items.length
-                  ? `${items.filter((i) => i.telefone || i.telefone_2).length} com telefone nesta página`
-                  : 'Após buscar, mostra a cobertura desta página'}
-              </small>
-              {searched && items.length > 0 && (
-                <div className="coverage-bar">
-                  <span style={{ width: `${Math.min(100, phoneCoverage)}%` }} />
-                </div>
-              )}
-            </article>
+            <div className="prospect-summary__divider" aria-hidden="true" />
 
-            <article className="metric-card territory-card">
-              <div className="metric-card__label">
-                <span>CONCENTRAÇÃO</span>
-                <span>NESTA PÁGINA</span>
+            <div className="prospect-summary__crm">
+              <div>
+                <span className="prospect-summary__label">No seu CRM</span>
+                <strong>
+                  {searched && items.length
+                    ? `${savedOnPageCount} de ${items.length}`
+                    : '—'}
+                </strong>
+                <small>
+                  {searched && items.length
+                    ? 'desta página já salvas no funil'
+                    : 'salve empresas para acompanhar no funil'}
+                </small>
               </div>
-              <div className="territory-bars">
-                {territory.length === 0 && (
-                  <div>
-                    <span>—</span>
-                    <i>
-                      <b style={{ width: '0%' }} />
-                    </i>
-                    <em>0</em>
-                  </div>
-                )}
-                {territory.map((row) => (
-                  <div key={row.uf}>
-                    <span>{row.uf}</span>
-                    <i>
-                      <b style={{ width: `${row.pct}%` }} />
-                    </i>
-                    <em>{row.count}</em>
-                  </div>
-                ))}
-              </div>
-            </article>
+              <a className="prospect-summary__link" href="/app/crm">
+                Abrir CRM →
+              </a>
+            </div>
           </div>
 
           <div className="results-card">
