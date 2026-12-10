@@ -101,8 +101,7 @@ export function AppShell() {
             >
               <span>{initials}</span>
               <div>
-                <b>{user?.nome || 'Usuário'}</b>
-                <small>{user?.role === 'admin' ? 'Administrador' : 'Cliente'}</small>
+                <b>{(user?.nome || 'Usuário').trim().split(/\s+/)[0]}</b>
               </div>
               <svg className="bruno-profile__caret" viewBox="0 0 12 12" aria-hidden="true">
                 <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.4" />

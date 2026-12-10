@@ -1277,13 +1277,7 @@ export default function ProspectosBruno() {
               <div>
                 <div className="results-title">
                   <h2>Empresas encontradas</h2>
-                  <span>
-                    {loading
-                      ? 'Buscando…'
-                      : searched
-                        ? `${items.length} visíveis`
-                        : 'Aguardando busca'}
-                  </span>
+                  {loading && <span>Buscando…</span>}
                 </div>
                 <p>
                   {searched
