@@ -15,6 +15,7 @@ import {
 import { getAttribution } from '../attribution'
 import { useAuth } from '../auth/AuthContext'
 import { BrazilMap } from '../components/BrazilMap'
+import { SectorIcon } from '../components/SectorIcon'
 import './landing-estimate.css'
 
 type EstimateResult = {
@@ -134,10 +135,11 @@ export default function LandingEstimate() {
 
   // Estado
   const [submitting, setSubmitting] = useState(false)
-  const [updating, setUpdating] = useState(false)
+  const [updating, setUpdating] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [alreadyExists, setAlreadyExists] = useState(false)
   const [result, setResult] = useState<EstimateResult | null>(null)
+  const [modalOpen, setModalOpen] = useState(false)
 
   useEffect(() => {
     document.title = 'Radar Symbius — Estime seu mercado grátis'
@@ -181,22 +183,33 @@ export default function LandingEstimate() {
   const ufsKey = selectedUfs.join(',')
 
   useEffect(() => {
-    if (!result) return
     let active = true
     setUpdating(true)
-    fetchEstimate(setor, selectedUfs, porte)
-      .then((data) => {
-        if (active) setResult(data)
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (active) setUpdating(false)
-      })
+    const timer = window.setTimeout(() => {
+      fetchEstimate(setor, selectedUfs, porte)
+        .then((data) => {
+          if (active) setResult(data)
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (active) setUpdating(false)
+        })
+    }, 220)
     return () => {
       active = false
+      window.clearTimeout(timer)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setor, ufsKey, porte])
+
+  useEffect(() => {
+    if (!modalOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !submitting) setModalOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [modalOpen, submitting])
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
@@ -234,24 +247,21 @@ export default function LandingEstimate() {
         lastName: parts.length > 1 ? parts.slice(1).join(' ') : undefined,
       })
 
-      const [estimate, account] = await Promise.all([
-        fetchEstimate(setor, selectedUfs, porte),
-        registerCheckoutAccount({
-          nome: cleanName,
-          email: cleanEmail,
-          telefone: phoneDigits,
-          password,
-          renew: false,
-          ...getMetaClickIds(),
-          attribution: getAttribution(),
-          qualification: {
-            lp: 'estime_seu_mercado',
-            ...(setorLabel ? { nicho: setorLabel } : {}),
-            ...(selectedUfs.length ? { uf: selectedUfs.join(',') } : {}),
-            ...(porte ? { porte } : {}),
-          },
-        }),
-      ])
+      const account = await registerCheckoutAccount({
+        nome: cleanName,
+        email: cleanEmail,
+        telefone: phoneDigits,
+        password,
+        renew: false,
+        ...getMetaClickIds(),
+        attribution: getAttribution(),
+        qualification: {
+          lp: 'estime_seu_mercado',
+          ...(setorLabel ? { nicho: setorLabel } : {}),
+          ...(selectedUfs.length ? { uf: selectedUfs.join(',') } : {}),
+          ...(porte ? { porte } : {}),
+        },
+      })
 
       setSession(account.access_token, account.user)
       await refresh()
@@ -267,13 +277,14 @@ export default function LandingEstimate() {
         })
       }
 
-      setResult(estimate)
       trackEvent('market_estimate_unlocked', {
         setor: setor || 'todos',
         uf: selectedUfs.length ? selectedUfs.join(',') : 'BR',
         porte: porte || 'todos',
-        total: estimate.total_ativas,
+        total: result?.total_ativas ?? 0,
       })
+
+      enterPlatform()
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Falha ao liberar seu preview.'
       setError(msg)
@@ -360,28 +371,30 @@ export default function LandingEstimate() {
                 onChange={(e) => setSetorQuery(e.target.value)}
               />
 
-              <div className="le-chips le-chips--scroll">
+              <div className="le-sector-grid">
                 <button
                   type="button"
-                  className={`le-chip ${!setor ? 'is-active' : ''}`}
+                  className={`le-sector-card ${!setor ? 'is-active' : ''}`}
                   onClick={() => {
                     setSetor('')
                     setSetorLabel('')
                   }}
                 >
-                  Todos os setores
+                  <SectorIcon slug="todos" />
+                  <span>Todos os setores</span>
                 </button>
                 {visibleSetores.map((item) => (
                   <button
                     key={item.slug}
                     type="button"
-                    className={`le-chip ${setor === item.slug ? 'is-active' : ''}`}
+                    className={`le-sector-card ${setor === item.slug ? 'is-active' : ''}`}
                     onClick={() => {
                       setSetor(item.slug)
                       setSetorLabel(item.nome)
                     }}
                   >
-                    {item.nome}
+                    <SectorIcon slug={item.slug} />
+                    <span>{item.nome}</span>
                   </button>
                 ))}
               </div>
@@ -457,115 +470,166 @@ export default function LandingEstimate() {
             </div>
           </section>
 
-          {/* Coluna direita: Form único -> Preview real -> CTA */}
+          {/* Coluna direita: Prévia ao vivo da base -> CTA abre modal de conta trial */}
           <aside className="le-aside" id="em-resultado" aria-live="polite">
-            {!result ? (
-              <form className="le-result-card" onSubmit={onSubmit}>
-                <div className="le-result-card__top">
-                  <span className="le-eyebrow">15 dias grátis · sem cartão</span>
-                  <h3>Veja quantas empresas existem no seu mercado</h3>
-                  <p className="le-summary">{activeSummary}</p>
-                </div>
-
-                <div className="le-form-fields">
-                  <input
-                    type="text"
-                    autoComplete="name"
-                    placeholder="Seu nome"
-                    value={nome}
-                    onChange={(e) => setNome(e.target.value)}
-                    disabled={submitting}
-                  />
-                  <input
-                    type="tel"
-                    inputMode="tel"
-                    autoComplete="tel"
-                    placeholder="WhatsApp (com DDD)"
-                    value={telefone}
-                    onChange={(e) => setTelefone(maskPhone(e.target.value))}
-                    disabled={submitting}
-                  />
-                  <input
-                    type="email"
-                    autoComplete="email"
-                    placeholder="Seu melhor e-mail"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    disabled={submitting}
-                  />
-                  <div className="le-pass">
-                    <input
-                      type={showPass ? 'text' : 'password'}
-                      autoComplete="new-password"
-                      placeholder="Crie uma senha (mín. 6 caracteres)"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      disabled={submitting}
-                    />
-                    <button
-                      type="button"
-                      className="le-pass__toggle"
-                      onClick={() => setShowPass((v) => !v)}
-                    >
-                      {showPass ? 'Ocultar' : 'Ver'}
-                    </button>
-                  </div>
-                </div>
-
-                {error && (
-                  <div className="le-error" role="alert">
-                    <span>{error}</span>
-                    {alreadyExists && (
-                      <Link to="/login" className="le-error__link">
-                        Entrar →
-                      </Link>
-                    )}
-                  </div>
-                )}
-
-                <button type="submit" className="le-cta" disabled={submitting}>
-                  {submitting ? 'Calculando seu mercado…' : 'Ver meu mercado grátis'}
-                </button>
-              </form>
-            ) : (
-              <div
-                className={`le-result-card le-result-card--unlocked ${updating ? 'is-updating' : ''}`}
-              >
-                <div className="le-result-card__top">
-                  <span className="le-eyebrow">Conta trial liberada · 15 dias</span>
-                  <p className="le-summary">{activeSummary}</p>
-                </div>
-
-                <div className="le-big-number">
-                  <strong>{fmt(result.total_ativas)}</strong>
-                  <span>empresas ativas no seu mercado</span>
-                </div>
-
-                <div className="le-kpis">
-                  <div className="le-kpi">
-                    <strong>{fmt(result.com_telefone)}</strong>
-                    <span>com telefone</span>
-                  </div>
-                  <div className="le-kpi">
-                    <strong>{fmt(result.com_email)}</strong>
-                    <span>com e-mail</span>
-                  </div>
-                  <div className="le-kpi">
-                    <strong>{fmt(result.abertas_12m)}</strong>
-                    <span>novas (12 meses)</span>
-                  </div>
-                </div>
-
-                <button type="button" className="le-cta" onClick={enterPlatform}>
-                  Acessar o sistema completo →
-                </button>
-
-                <p className="le-hint">Altere os filtros ao lado para testar outro mercado.</p>
+            <div
+              className={`le-result-card le-result-card--unlocked ${updating ? 'is-updating' : ''}`}
+            >
+              <div className="le-big-number">
+                <strong>{result ? fmt(result.total_ativas) : '…'}</strong>
+                <span>empresas ativas no seu mercado</span>
               </div>
-            )}
+
+              <div className="le-bars">
+                {[
+                  {
+                    label: 'Com telefone / WhatsApp',
+                    value: result?.com_telefone ?? 0,
+                  },
+                  {
+                    label: 'Com e-mail corporativo',
+                    value: result?.com_email ?? 0,
+                  },
+                  {
+                    label: 'Empresas novas (últimos 12 meses)',
+                    value: result?.abertas_12m ?? 0,
+                  },
+                ].map((bar) => {
+                  const total = result?.total_ativas || 1
+                  const pct = result
+                    ? Math.min(100, Math.max(4, Math.round((bar.value / total) * 100)))
+                    : 0
+                  return (
+                    <div key={bar.label} className="le-bar-row">
+                      <div className="le-bar-row__head">
+                        <span>{bar.label}</span>
+                        <strong>{result ? fmt(bar.value) : '—'}</strong>
+                      </div>
+                      <div className="le-bar-track">
+                        <div className="le-bar-fill" style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+
+              <p className="le-summary le-summary--aside">{activeSummary}</p>
+
+              <div className="le-aside-cta">
+                <p className="le-aside-cta__title">Quer ver quem são essas empresas?</p>
+                <button
+                  type="button"
+                  className="le-cta"
+                  onClick={() => {
+                    setError(null)
+                    setAlreadyExists(false)
+                    setModalOpen(true)
+                  }}
+                >
+                  Ver base completa grátis
+                </button>
+                <p className="le-aside-cta__note">
+                  Crie sua conta em 30 segundos · 15 dias grátis sem cartão.
+                </p>
+              </div>
+            </div>
           </aside>
         </div>
       </main>
+
+      {modalOpen && (
+        <div
+          className="le-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="le-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !submitting) setModalOpen(false)
+          }}
+        >
+          <form className="le-modal" onSubmit={onSubmit}>
+            <button
+              type="button"
+              className="le-modal__close"
+              aria-label="Fechar"
+              onClick={() => !submitting && setModalOpen(false)}
+            >
+              ×
+            </button>
+
+            <div className="le-result-card__top">
+              <span className="le-eyebrow">15 dias grátis · sem cartão</span>
+              <h3 id="le-modal-title">
+                {result
+                  ? `Acesse as ${fmt(result.total_ativas)} empresas do seu mercado`
+                  : 'Crie sua conta grátis'}
+              </h3>
+              <p className="le-summary">{activeSummary}</p>
+            </div>
+
+            <div className="le-form-fields">
+              <input
+                type="text"
+                autoComplete="name"
+                placeholder="Seu nome"
+                value={nome}
+                onChange={(e) => setNome(e.target.value)}
+                disabled={submitting}
+                autoFocus
+              />
+              <input
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                placeholder="WhatsApp (com DDD)"
+                value={telefone}
+                onChange={(e) => setTelefone(maskPhone(e.target.value))}
+                disabled={submitting}
+              />
+              <input
+                type="email"
+                autoComplete="email"
+                placeholder="Seu melhor e-mail"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                disabled={submitting}
+              />
+              <div className="le-pass">
+                <input
+                  type={showPass ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  placeholder="Crie uma senha (mín. 6 caracteres)"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  disabled={submitting}
+                />
+                <button
+                  type="button"
+                  className="le-pass__toggle"
+                  onClick={() => setShowPass((v) => !v)}
+                >
+                  {showPass ? 'Ocultar' : 'Ver'}
+                </button>
+              </div>
+            </div>
+
+            {error && (
+              <div className="le-error" role="alert">
+                <span>{error}</span>
+                {alreadyExists && (
+                  <Link to="/login" className="le-error__link">
+                    Entrar →
+                  </Link>
+                )}
+              </div>
+            )}
+
+            <button type="submit" className="le-cta" disabled={submitting}>
+              {submitting ? 'Liberando sua conta…' : 'Criar conta e ver empresas'}
+            </button>
+          </form>
+        </div>
+      )}
     </div>
   )
 }
