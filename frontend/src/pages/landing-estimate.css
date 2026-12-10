@@ -4,7 +4,8 @@
   box-sizing: border-box;
 }
 
-.le-page {
+.le-page,
+.lc-page {
   --le-bg: #efeee9;
   --le-bg-2: #e7e6e0;
   --le-surface: #fafaf7;
@@ -17,7 +18,9 @@
   --le-amber: #e7a957;
   --le-amber-hover: #f0bc73;
   --le-amber-deep: #95662f;
+}
 
+.le-page {
   min-height: 100vh;
   background: linear-gradient(180deg, var(--le-bg) 0%, var(--le-bg-2) 100%);
   color: var(--le-ink);
