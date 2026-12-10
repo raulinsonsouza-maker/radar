@@ -89,6 +89,8 @@ export default function ProspectosBruno() {
     }
   })
   const [advOpen, setAdvOpen] = useState(false)
+  const [activeDrawerOpen, setActiveDrawerOpen] = useState(false)
+  const [cityNames, setCityNames] = useState<Record<string, string>>({})
   const [expanded, setExpanded] = useState<string | null>(null)
   const [filtersOpen, setFiltersOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth > 900 : true,
@@ -256,6 +258,13 @@ export default function ProspectosBruno() {
   const loadCityOptions = useMemo(() => {
     return async (query: string) => {
       const rows = await searchMunicipios(query, filters.ufs)
+      if (rows.length) {
+        setCityNames((prev) => {
+          const next = { ...prev }
+          for (const m of rows) next[m.codigo] = `${m.nome} (${m.uf})`
+          return next
+        })
+      }
       return rows.map((m) => ({
         value: m.codigo,
         label: m.nome,
@@ -522,7 +531,7 @@ export default function ProspectosBruno() {
   for (const mun of filters.municipios) {
     activeChips.push({
       key: `mun-${mun}`,
-      label: `Cidade ${mun}`,
+      label: cityNames[mun] || `Cidade ${mun}`,
       clear: () => update('municipios', filters.municipios.filter((x) => x !== mun)),
     })
   }
@@ -657,9 +666,53 @@ export default function ProspectosBruno() {
     <div className="prospectos-bruno">
       <section className="app-page-head">
         <div>
-          <h1>Explore seu mercado.</h1>
-          <p>Combine sinais para encontrar as empresas certas para sua próxima abordagem.</p>
+          <h1>Encontre empresas para prospectar</h1>
         </div>
+        {activeChips.length > 0 && (
+          <div className="vf-active-wrap">
+            <button
+              type="button"
+              className={`vf-active-trigger ${activeDrawerOpen ? 'is-open' : ''}`}
+              aria-expanded={activeDrawerOpen}
+              onClick={() => setActiveDrawerOpen((v) => !v)}
+              title="Ver ou editar filtros ativos"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 5h18l-7 8v5l-4 2v-7L3 5z" />
+              </svg>
+              <span>
+                {activeChips.length === 1
+                  ? '1 filtro ativo'
+                  : `${activeChips.length} filtros ativos`}
+              </span>
+            </button>
+            {activeDrawerOpen && (
+              <div className="vf-active-popover" role="dialog" aria-label="Filtros ativos">
+                <div className="vf-active-popover__head">
+                  <strong>Filtros ativos</strong>
+                  <button
+                    type="button"
+                    className="vf-active-popover__clear"
+                    onClick={() => {
+                      clearAll()
+                      setActiveDrawerOpen(false)
+                    }}
+                  >
+                    Limpar tudo
+                  </button>
+                </div>
+                <div className="vf-active-popover__list">
+                  {activeChips.map((chip) => (
+                    <button key={chip.key} type="button" onClick={chip.clear}>
+                      <span>{chip.label}</span>
+                      <i>×</i>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
       <form className="market-command" aria-label="Comando de pesquisa" onSubmit={explore}>
@@ -689,22 +742,6 @@ export default function ProspectosBruno() {
         </button>
       </form>
 
-      {activeChips.length > 0 && (
-        <section className="active-filter-row" aria-label="Filtros ativos">
-          <span>Filtros ativos</span>
-          <div className="active-filter-list">
-            {activeChips.map((chip) => (
-              <button key={chip.key} type="button" onClick={chip.clear}>
-                {chip.label} <i>×</i>
-              </button>
-            ))}
-          </div>
-          <button className="clear-link" type="button" onClick={clearAll}>
-            Limpar tudo
-          </button>
-        </section>
-      )}
-
       {error && <div className="bruno-banner-error">{error}</div>}
 
       <div className="workspace-grid">
@@ -714,8 +751,8 @@ export default function ProspectosBruno() {
         >
           <div className="filter-panel__head">
             <div>
-              <small>CONSTRUTOR DE MERCADO</small>
-              <h2>Refine os sinais</h2>
+              <small>PASSO A PASSO</small>
+              <h2>Defina seu público</h2>
             </div>
             <div className="filter-panel__head-right">
               <button
@@ -1209,7 +1246,7 @@ export default function ProspectosBruno() {
               disabled={loading}
               onClick={() => explore()}
             >
-              {loading ? 'Buscando…' : 'Aplicar filtros'}
+              {loading ? 'Buscando…' : 'Buscar'}
               <span>↗</span>
             </button>
           </div>

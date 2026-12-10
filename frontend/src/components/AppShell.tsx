@@ -134,15 +134,15 @@ export function AppShell() {
             to="/app"
             end
             className={({ isActive }) => (isActive ? 'bruno-rail__active' : undefined)}
-            title="Explorar mercado"
-            aria-label="Explorar mercado"
+            title="Radar"
+            aria-label="Radar"
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="12" cy="12" r="8" />
               <circle cx="12" cy="12" r="3" />
               <path d="M12 4V2M12 22v-2M4 12H2M22 12h-2" />
             </svg>
-            <span className="bruno-rail__label">Explorar</span>
+            <span className="bruno-rail__label">Radar</span>
           </NavLink>
           <NavLink
             to="/app/crm"
