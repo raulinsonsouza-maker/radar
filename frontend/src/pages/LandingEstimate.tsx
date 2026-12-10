@@ -1,0 +1,571 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import {
+  getMetaClickIds,
+  setMetaAdvancedMatching,
+  trackEvent,
+  trackTrialStarted,
+} from '../analytics'
+import {
+  defaultFilters,
+  registerCheckoutAccount,
+  saveFilters,
+  setSession,
+} from '../api'
+import { getAttribution } from '../attribution'
+import { useAuth } from '../auth/AuthContext'
+import { BrazilMap } from '../components/BrazilMap'
+import './landing-estimate.css'
+
+type EstimateResult = {
+  total_ativas: number
+  com_telefone: number
+  com_email: number
+  abertas_12m: number
+  ufs?: string[]
+  porte: string | null
+}
+
+type SetorOption = { slug: string; nome: string }
+
+const SETORES: SetorOption[] = [
+  { slug: 'agronegocio', nome: 'Agronegócio' },
+  { slug: 'mineracao', nome: 'Mineração e extração' },
+  { slug: 'alimentos-bebidas', nome: 'Indústria de alimentos e bebidas' },
+  { slug: 'textil-calcados', nome: 'Têxtil, confecção e calçados' },
+  { slug: 'madeira-papel-graficas', nome: 'Madeira, papel e gráficas' },
+  { slug: 'quimica-farmaceutica', nome: 'Química, farmacêutica e combustíveis' },
+  { slug: 'borracha-plastico-vidro', nome: 'Borracha, plástico, vidro e cerâmica' },
+  { slug: 'metalurgia', nome: 'Metalurgia e produtos de metal' },
+  { slug: 'eletronicos-eletricos', nome: 'Eletrônicos e equipamentos elétricos' },
+  { slug: 'maquinas-equipamentos', nome: 'Máquinas e equipamentos' },
+  { slug: 'veiculos-pecas', nome: 'Fabricantes de veículos e peças' },
+  { slug: 'moveis-outras-industrias', nome: 'Móveis e outras indústrias' },
+  { slug: 'manutencao-industrial', nome: 'Manutenção e instalação industrial' },
+  { slug: 'energia-gas', nome: 'Energia elétrica e gás' },
+  { slug: 'agua-saneamento', nome: 'Água, saneamento e resíduos' },
+  { slug: 'construcao-civil', nome: 'Construção civil e obras' },
+  { slug: 'concessionarias-oficinas', nome: 'Concessionárias, oficinas e autopeças' },
+  { slug: 'atacadistas-distribuidores', nome: 'Atacadistas e distribuidores' },
+  { slug: 'varejo-lojas', nome: 'Varejo e lojas' },
+  { slug: 'transporte', nome: 'Transporte de cargas e passageiros' },
+  { slug: 'logistica-entregas', nome: 'Armazéns, logística e entregas' },
+  { slug: 'hoteis-hospedagem', nome: 'Hotéis e hospedagem' },
+  { slug: 'restaurantes-bares', nome: 'Restaurantes, bares e alimentação' },
+  { slug: 'editoras-audiovisual', nome: 'Editoras, audiovisual, rádio e TV' },
+  { slug: 'telecom-internet', nome: 'Telecom e provedores de internet' },
+  { slug: 'software-ti', nome: 'Software e tecnologia da informação' },
+  { slug: 'bancos-seguros', nome: 'Bancos, financeiras e seguros' },
+  { slug: 'imobiliarias', nome: 'Imobiliárias e administração de imóveis' },
+  { slug: 'contabilidade-advocacia', nome: 'Contabilidade e advocacia' },
+  { slug: 'consultoria-gestao', nome: 'Consultoria em gestão' },
+  { slug: 'engenharia-arquitetura', nome: 'Engenharia, arquitetura e laboratórios' },
+  { slug: 'marketing-publicidade', nome: 'Agências de marketing e publicidade' },
+  { slug: 'design-servicos-tecnicos', nome: 'Design e outros serviços técnicos' },
+  { slug: 'clinicas-veterinarias', nome: 'Clínicas veterinárias' },
+  { slug: 'locacao-equipamentos', nome: 'Locação de máquinas, veículos e equipamentos' },
+  { slug: 'recrutamento-rh', nome: 'Recrutamento e terceirização de mão de obra' },
+  { slug: 'viagem-turismo', nome: 'Agências de viagem e turismo' },
+  { slug: 'seguranca-limpeza-facilities', nome: 'Segurança, limpeza e facilities' },
+  { slug: 'servicos-administrativos', nome: 'Serviços administrativos e call center' },
+  { slug: 'escolas-educacao', nome: 'Escolas, cursos e educação' },
+  { slug: 'clinicas-hospitais', nome: 'Clínicas, hospitais e laboratórios' },
+  { slug: 'assistencia-social', nome: 'Casas de repouso e assistência social' },
+  { slug: 'cultura-eventos-esporte', nome: 'Cultura, eventos, esporte e lazer' },
+  { slug: 'associacoes-sindicatos-igrejas', nome: 'Associações, sindicatos e igrejas' },
+  { slug: 'reparos-servicos-pessoais', nome: 'Reparos e serviços pessoais' },
+]
+
+type Regiao = {
+  id: string
+  nome: string
+  ufs: string[]
+}
+
+const REGIOES: Regiao[] = [
+  { id: 'BR', nome: 'Brasil todo', ufs: [] },
+  { id: 'SE', nome: 'Sudeste', ufs: ['ES', 'MG', 'RJ', 'SP'] },
+  { id: 'S', nome: 'Sul', ufs: ['PR', 'RS', 'SC'] },
+  { id: 'CO', nome: 'Centro-Oeste', ufs: ['DF', 'GO', 'MS', 'MT'] },
+  { id: 'NE', nome: 'Nordeste', ufs: ['AL', 'BA', 'CE', 'MA', 'PB', 'PE', 'PI', 'RN', 'SE'] },
+  { id: 'N', nome: 'Norte', ufs: ['AC', 'AM', 'AP', 'PA', 'RO', 'RR', 'TO'] },
+]
+
+const PORTES = [
+  { codigo: '', label: 'Todos os portes', sub: 'Qualquer tamanho' },
+  { codigo: '01', label: 'Microempresa (ME)', sub: 'Até R$ 360 mil/ano' },
+  { codigo: '03', label: 'Pequena empresa (EPP)', sub: 'R$ 360 mil a R$ 4,8 mi/ano' },
+  { codigo: '05', label: 'Médio e grande porte', sub: 'Acima de R$ 4,8 mi/ano' },
+]
+
+function onlyDigits(s: string): string {
+  return s.replace(/\D/g, '')
+}
+
+function maskPhone(raw: string): string {
+  const d = onlyDigits(raw).slice(0, 11)
+  if (d.length <= 2) return d ? `(${d}` : ''
+  if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`
+  if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`
+  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`
+}
+
+function fmt(n: number): string {
+  return new Intl.NumberFormat('pt-BR').format(n)
+}
+
+export default function LandingEstimate() {
+  const navigate = useNavigate()
+  const { refresh } = useAuth()
+
+  const [setorQuery, setSetorQuery] = useState('')
+  const [setor, setSetor] = useState('')
+  const [setorLabel, setSetorLabel] = useState('')
+  const [regiaoId, setRegiaoId] = useState('BR')
+  const [selectedUfs, setSelectedUfs] = useState<string[]>([])
+  const [porte, setPorte] = useState('')
+
+  // Form único
+  const [nome, setNome] = useState('')
+  const [telefone, setTelefone] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [showPass, setShowPass] = useState(false)
+
+  // Estado
+  const [submitting, setSubmitting] = useState(false)
+  const [updating, setUpdating] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [alreadyExists, setAlreadyExists] = useState(false)
+  const [result, setResult] = useState<EstimateResult | null>(null)
+
+  useEffect(() => {
+    document.title = 'Radar Symbius — Estime seu mercado grátis'
+  }, [])
+
+  const visibleSetores = useMemo(() => {
+    const q = setorQuery.trim().toLowerCase()
+    if (!q) return SETORES
+    return SETORES.filter((item) => item.nome.toLowerCase().includes(q))
+  }, [setorQuery])
+
+  function selectRegiao(r: Regiao) {
+    setRegiaoId(r.id)
+    setSelectedUfs(r.ufs)
+  }
+
+  function toggleUf(sigla: string) {
+    setRegiaoId('')
+    setSelectedUfs((prev) =>
+      prev.includes(sigla) ? prev.filter((u) => u !== sigla) : [...prev, sigla].sort(),
+    )
+  }
+
+  async function fetchEstimate(s: string, ufs: string[], p: string): Promise<EstimateResult> {
+    const res = await fetch('/api/public/market-estimate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        setor: s || undefined,
+        ufs: ufs.length ? ufs : undefined,
+        porte: p || undefined,
+      }),
+    })
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      throw new Error(data.detail || 'Não foi possível calcular agora.')
+    }
+    return res.json()
+  }
+
+  const ufsKey = selectedUfs.join(',')
+
+  useEffect(() => {
+    if (!result) return
+    let active = true
+    setUpdating(true)
+    fetchEstimate(setor, selectedUfs, porte)
+      .then((data) => {
+        if (active) setResult(data)
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setUpdating(false)
+      })
+    return () => {
+      active = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [setor, ufsKey, porte])
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault()
+    setError(null)
+    setAlreadyExists(false)
+
+    const cleanName = nome.trim()
+    const cleanEmail = email.trim().toLowerCase()
+    const phoneDigits = onlyDigits(telefone)
+
+    if (cleanName.length < 2) {
+      setError('Informe seu nome.')
+      return
+    }
+    if (phoneDigits.length < 10) {
+      setError('Informe um WhatsApp válido com DDD.')
+      return
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+      setError('Informe um e-mail válido.')
+      return
+    }
+    if (password.length < 6) {
+      setError('Crie uma senha com pelo menos 6 caracteres.')
+      return
+    }
+
+    setSubmitting(true)
+    try {
+      const parts = cleanName.split(/\s+/)
+      setMetaAdvancedMatching({
+        email: cleanEmail,
+        phone: phoneDigits,
+        firstName: parts[0],
+        lastName: parts.length > 1 ? parts.slice(1).join(' ') : undefined,
+      })
+
+      const [estimate, account] = await Promise.all([
+        fetchEstimate(setor, selectedUfs, porte),
+        registerCheckoutAccount({
+          nome: cleanName,
+          email: cleanEmail,
+          telefone: phoneDigits,
+          password,
+          renew: false,
+          ...getMetaClickIds(),
+          attribution: getAttribution(),
+          qualification: {
+            lp: 'estime_seu_mercado',
+            ...(setorLabel ? { nicho: setorLabel } : {}),
+            ...(selectedUfs.length ? { uf: selectedUfs.join(',') } : {}),
+            ...(porte ? { porte } : {}),
+          },
+        }),
+      ])
+
+      setSession(account.access_token, account.user)
+      await refresh()
+
+      if (account.trial_started) {
+        trackTrialStarted({
+          userId: account.user.id,
+          trialDays: account.trial_days ?? 15,
+          eventId: account.meta_event_id || undefined,
+          email: account.user.email || cleanEmail,
+          phone: phoneDigits,
+          nome: account.user.nome || cleanName,
+        })
+      }
+
+      setResult(estimate)
+      trackEvent('market_estimate_unlocked', {
+        setor: setor || 'todos',
+        uf: selectedUfs.length ? selectedUfs.join(',') : 'BR',
+        porte: porte || 'todos',
+        total: estimate.total_ativas,
+      })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Falha ao liberar seu preview.'
+      setError(msg)
+      if (/já cadastrado|already/i.test(msg)) {
+        setAlreadyExists(true)
+      }
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  function enterPlatform() {
+    saveFilters({
+      ...defaultFilters,
+      ufs: selectedUfs,
+      porte: porte || '',
+    })
+    navigate('/app', { replace: true })
+  }
+
+  const matchedRegion = REGIOES.find(
+    (r) => r.ufs.length > 0 && r.ufs.length === selectedUfs.length && r.ufs.every((u) => selectedUfs.includes(u)),
+  )
+  const regiaoResumo =
+    selectedUfs.length === 0
+      ? 'Brasil todo'
+      : matchedRegion
+        ? `${matchedRegion.nome} (${selectedUfs.join(', ')})`
+        : selectedUfs.join(', ')
+
+  const activeSummary = [
+    setorLabel || 'Todos os setores',
+    regiaoResumo,
+    PORTES.find((p) => p.codigo === porte)?.label || 'Todos os portes',
+  ].join(' · ')
+
+  return (
+    <div className="le-page">
+      <header className="le-header">
+        <div className="le-wrap le-header__inner">
+          <Link to="/" className="le-brand" aria-label="Radar Symbius">
+            <span className="le-brand__mark" aria-hidden="true" />
+            <span>Radar</span>
+          </Link>
+          <span className="le-pill-badge">Estime seu mercado · Grátis</span>
+        </div>
+      </header>
+
+      <main className="le-wrap le-main">
+        <div className="le-hero">
+          <div className="le-hero__eyebrow">Estimativa em tempo real</div>
+          <h1>
+            Quantas empresas podem <span>comprar de você</span>?
+          </h1>
+          <p>Escolha o setor, a região e o porte. A gente conta na hora na base real do Radar.</p>
+        </div>
+
+        <div className="le-grid">
+          {/* Coluna esquerda: 3 blocos visuais */}
+          <section className="le-filters" aria-label="Filtros de mercado">
+            <div className="le-card">
+              <div className="le-card__head">
+                <span className="le-step">01</span>
+                <h2>Setor</h2>
+                {setor && (
+                  <button
+                    type="button"
+                    className="le-clear"
+                    onClick={() => {
+                      setSetor('')
+                      setSetorLabel('')
+                    }}
+                  >
+                    Limpar
+                  </button>
+                )}
+              </div>
+
+              <input
+                type="search"
+                className="le-search"
+                placeholder="Filtrar setor (ex: clínicas, construção, software…)"
+                value={setorQuery}
+                onChange={(e) => setSetorQuery(e.target.value)}
+              />
+
+              <div className="le-chips le-chips--scroll">
+                <button
+                  type="button"
+                  className={`le-chip ${!setor ? 'is-active' : ''}`}
+                  onClick={() => {
+                    setSetor('')
+                    setSetorLabel('')
+                  }}
+                >
+                  Todos os setores
+                </button>
+                {visibleSetores.map((item) => (
+                  <button
+                    key={item.slug}
+                    type="button"
+                    className={`le-chip ${setor === item.slug ? 'is-active' : ''}`}
+                    onClick={() => {
+                      setSetor(item.slug)
+                      setSetorLabel(item.nome)
+                    }}
+                  >
+                    {item.nome}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="le-card">
+              <div className="le-card__head">
+                <span className="le-step">02</span>
+                <h2>Onde eles estão?</h2>
+                {selectedUfs.length > 0 && (
+                  <button
+                    type="button"
+                    className="le-clear"
+                    onClick={() => selectRegiao(REGIOES[0])}
+                  >
+                    Brasil todo
+                  </button>
+                )}
+              </div>
+
+              <p className="le-region-sub">
+                Clique nos estados no mapa, ou escolha o Brasil todo ou uma região.
+              </p>
+
+              <div className="le-region-layout">
+                <div className="le-chips">
+                  {REGIOES.map((r) => {
+                    const active =
+                      (r.id === 'BR' && selectedUfs.length === 0) ||
+                      (r.id !== 'BR' && matchedRegion?.id === r.id) ||
+                      regiaoId === r.id
+                    return (
+                      <button
+                        key={r.id}
+                        type="button"
+                        className={`le-chip ${active ? 'is-active' : ''}`}
+                        onClick={() => selectRegiao(r)}
+                      >
+                        {r.nome}
+                      </button>
+                    )
+                  })}
+                </div>
+
+                <BrazilMap selectedUfs={selectedUfs} onToggleUf={toggleUf} />
+
+                <p className="le-region-note">
+                  {selectedUfs.length === 0
+                    ? 'Brasil todo'
+                    : `Selecionados: ${selectedUfs.join(', ')}`}
+                </p>
+              </div>
+            </div>
+
+            <div className="le-card">
+              <div className="le-card__head">
+                <span className="le-step">03</span>
+                <h2>Porte da empresa</h2>
+              </div>
+              <div className="le-porte-grid">
+                {PORTES.map((p) => (
+                  <button
+                    key={p.codigo || 'all'}
+                    type="button"
+                    className={`le-porte-card ${porte === p.codigo ? 'is-active' : ''}`}
+                    onClick={() => setPorte(p.codigo)}
+                  >
+                    <strong>{p.label}</strong>
+                    <span>{p.sub}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* Coluna direita: Form único -> Preview real -> CTA */}
+          <aside className="le-aside" id="em-resultado" aria-live="polite">
+            {!result ? (
+              <form className="le-result-card" onSubmit={onSubmit}>
+                <div className="le-result-card__top">
+                  <span className="le-eyebrow">15 dias grátis · sem cartão</span>
+                  <h3>Veja quantas empresas existem no seu mercado</h3>
+                  <p className="le-summary">{activeSummary}</p>
+                </div>
+
+                <div className="le-form-fields">
+                  <input
+                    type="text"
+                    autoComplete="name"
+                    placeholder="Seu nome"
+                    value={nome}
+                    onChange={(e) => setNome(e.target.value)}
+                    disabled={submitting}
+                  />
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    placeholder="WhatsApp (com DDD)"
+                    value={telefone}
+                    onChange={(e) => setTelefone(maskPhone(e.target.value))}
+                    disabled={submitting}
+                  />
+                  <input
+                    type="email"
+                    autoComplete="email"
+                    placeholder="Seu melhor e-mail"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    disabled={submitting}
+                  />
+                  <div className="le-pass">
+                    <input
+                      type={showPass ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      placeholder="Crie uma senha (mín. 6 caracteres)"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      disabled={submitting}
+                    />
+                    <button
+                      type="button"
+                      className="le-pass__toggle"
+                      onClick={() => setShowPass((v) => !v)}
+                    >
+                      {showPass ? 'Ocultar' : 'Ver'}
+                    </button>
+                  </div>
+                </div>
+
+                {error && (
+                  <div className="le-error" role="alert">
+                    <span>{error}</span>
+                    {alreadyExists && (
+                      <Link to="/login" className="le-error__link">
+                        Entrar →
+                      </Link>
+                    )}
+                  </div>
+                )}
+
+                <button type="submit" className="le-cta" disabled={submitting}>
+                  {submitting ? 'Calculando seu mercado…' : 'Ver meu mercado grátis'}
+                </button>
+              </form>
+            ) : (
+              <div
+                className={`le-result-card le-result-card--unlocked ${updating ? 'is-updating' : ''}`}
+              >
+                <div className="le-result-card__top">
+                  <span className="le-eyebrow">Conta trial liberada · 15 dias</span>
+                  <p className="le-summary">{activeSummary}</p>
+                </div>
+
+                <div className="le-big-number">
+                  <strong>{fmt(result.total_ativas)}</strong>
+                  <span>empresas ativas no seu mercado</span>
+                </div>
+
+                <div className="le-kpis">
+                  <div className="le-kpi">
+                    <strong>{fmt(result.com_telefone)}</strong>
+                    <span>com telefone</span>
+                  </div>
+                  <div className="le-kpi">
+                    <strong>{fmt(result.com_email)}</strong>
+                    <span>com e-mail</span>
+                  </div>
+                  <div className="le-kpi">
+                    <strong>{fmt(result.abertas_12m)}</strong>
+                    <span>novas (12 meses)</span>
+                  </div>
+                </div>
+
+                <button type="button" className="le-cta" onClick={enterPlatform}>
+                  Acessar o sistema completo →
+                </button>
+
+                <p className="le-hint">Altere os filtros ao lado para testar outro mercado.</p>
+              </div>
+            )}
+          </aside>
+        </div>
+      </main>
+    </div>
+  )
+}
