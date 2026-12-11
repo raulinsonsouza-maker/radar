@@ -622,11 +622,11 @@ export default function ProspectosBruno() {
       clear: () => toggleSubnicho(sub.value),
     })
   }
-  if (filters.tem_telefone !== defaultFilters.tem_telefone) {
+  if (filters.tem_telefone) {
     activeChips.push({
       key: 'tel',
-      label: filters.tem_telefone ? 'Com telefone' : 'Inclui sem telefone',
-      clear: () => update('tem_telefone', defaultFilters.tem_telefone),
+      label: 'Com telefone',
+      clear: () => update('tem_telefone', false),
     })
   }
   if (filters.tem_telefone_2) {
