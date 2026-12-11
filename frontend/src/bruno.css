@@ -6499,6 +6499,24 @@ html[data-theme="light"] .multi-pick-option:hover {
     justify-content: center;
   }
 
+  .ui-bruno .market-command.market-command--clean .vf-active-wrap {
+    flex: 0 0 auto;
+  }
+
+  .ui-bruno .market-command.market-command--clean .vf-active-trigger {
+    height: 44px;
+    padding: 0 14px;
+    border-radius: 9px;
+  }
+
+  [data-theme="light"] .ui-bruno .filter-panel__collapse {
+    background: #ffffff !important;
+    border: 1px solid #d97706 !important;
+    color: #b45309 !important;
+    font-weight: 600 !important;
+    opacity: 1 !important;
+  }
+
   .ui-bruno .smart-suggestions {
     max-height: 52vh;
     overflow-y: auto;
