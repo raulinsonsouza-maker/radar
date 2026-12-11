@@ -51,13 +51,13 @@ function companyInitial(item: Prospecto) {
 
 const APP_PORTES = [
   { codigo: '', sigla: 'Todos', desc: 'Qualquer porte' },
-  { codigo: '01', sigla: 'Micro', desc: 'ME · Microempresa' },
-  { codigo: '03', sigla: 'Pequena', desc: 'EPP · Pequeno porte' },
-  { codigo: '05', sigla: 'Média / Grande', desc: 'Médio e grande porte' },
+  { codigo: '01', sigla: 'Microempresa', desc: 'ME · até R$ 360 mil/ano' },
+  { codigo: '03', sigla: 'Pequena', desc: 'EPP · até R$ 4,8 mi/ano' },
+  { codigo: '05', sigla: 'Média / Grande', desc: 'Acima de R$ 4,8 mi/ano' },
 ] as const
 
 function porteTag(item: Prospecto) {
-  if (item.porte === '01') return 'Micro'
+  if (item.porte === '01') return 'Microempresa'
   if (item.porte === '03') return 'Pequena'
   if (item.porte === '05') return 'Média / Grande'
   return formatPorte(item.porte, item.porte_descricao).slice(0, 14)
@@ -233,7 +233,7 @@ export default function ProspectosBruno() {
   const step3Summary = useMemo(() => {
     const found = APP_PORTES.find((p) => p.codigo === filters.porte)
     if (filters.porte && found) return `${found.sigla} · ${found.desc}`
-    return completedSteps[3] ? 'Todos os portes' : 'Micro, Pequena, Média / Grande'
+    return completedSteps[3] ? 'Todos os portes' : 'Microempresa, Pequena, Média / Grande'
   }, [filters.porte, completedSteps])
 
   function toggleUf(uf: string) {
@@ -679,7 +679,7 @@ export default function ProspectosBruno() {
           </svg>
           <input
             type="search"
-            placeholder="Digite um segmento, atividade ou nome de empresa"
+              placeholder="Ex.: Construtoras em São Paulo, Clínicas em Sorocaba com WhatsApp..."
             aria-label="Segmento ou empresa"
             value={commandQuery}
             onChange={(e) => setCommandQuery(e.target.value)}
