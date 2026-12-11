@@ -391,7 +391,6 @@ export default function ProspectosBruno() {
             tem_email: parsed.tem_email ? true : next.tem_email,
             q: parsed.q_restante ?? '',
           }
-          setCommandQuery(parsed.q_restante ?? '')
         }
       } catch {
         /* segue com busca literal se falhar */

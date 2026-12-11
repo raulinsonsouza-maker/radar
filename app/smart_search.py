@@ -187,6 +187,38 @@ def parse_smart_query(
                     ufs.append(u)
             text = re.sub(pat, " ", text)
 
+    # 3.5. Cidade explícita ("cidade de são paulo", "cidade do rio de janeiro", "são paulo capital")
+    if get_municipios is not None:
+        m_explicit = re.search(
+            r"\b(?:na\s+|em\s+|da\s+|de\s+)?cidade\s+(?:de|do|da)\s+([a-z]+(?:\s+[a-z]+){0,2})\b",
+            text,
+        )
+        if m_explicit:
+            cand_raw = m_explicit.group(1).strip()
+            rows = get_municipios()
+            words = cand_raw.split()
+            for n_words in range(len(words), 0, -1):
+                sub = " ".join(words[:n_words])
+                if sub in _STOPWORDS or len(sub) < 3:
+                    continue
+                exact = [r for r in rows if r["norm"] == sub]
+                if exact:
+                    matched_city = exact[0]
+                    municipios.append({
+                        "codigo": matched_city["codigo"],
+                        "nome": matched_city["nome"],
+                        "uf": matched_city["uf"],
+                    })
+                    if matched_city["uf"] not in ufs:
+                        ufs.append(matched_city["uf"])
+                    text = re.sub(
+                        rf"\b(?:na\s+|em\s+|da\s+|de\s+)?cidade\s+(?:de|do|da)\s+{re.escape(sub)}\b",
+                        " ",
+                        text,
+                        count=1,
+                    )
+                    break
+
     # 4. Estados por nome completo (mais longos primeiro para evitar "mato grosso" antes de "mato grosso do sul")
     for state_name in sorted(STATE_NAMES.keys(), key=len, reverse=True):
         pat = rf"\b(?:(?:em|no|na|de|do|da)\s+)?{re.escape(state_name)}\b"
