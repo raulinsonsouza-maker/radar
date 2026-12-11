@@ -4903,8 +4903,8 @@ html[data-theme="light"] .multi-pick-option:hover {
 }
 
 [data-theme="light"] .ui-bruno .vf-map-box {
-  border-color: #e2e8f0;
-  background: #f8fafc;
+  border-color: #d6d3c8;
+  background: #efede6;
 }
 
 .ui-bruno .vf-map-box .le-map-wrap {
@@ -4947,13 +4947,13 @@ html[data-theme="light"] .multi-pick-option:hover {
 }
 
 [data-theme="light"] .ui-bruno .vf-map-box .le-map-state {
-  fill: #dbe4ef;
-  stroke: #ffffff;
+  fill: #c5c9c2;
+  stroke: #f6f5f1;
   stroke-width: 1.6;
 }
 
 [data-theme="light"] .ui-bruno .vf-map-box .le-map-state.is-all {
-  fill: #cfdbe8;
+  fill: #b8bdb5;
 }
 
 [data-theme="light"] .ui-bruno .vf-map-box .le-map-state:hover,
@@ -5002,8 +5002,8 @@ html[data-theme="light"] .multi-pick-option:hover {
 }
 
 [data-theme="light"] .ui-bruno .vf-map-foot {
-  border-top-color: #e2e8f0;
-  color: #334155;
+  border-top-color: #d6d3c8;
+  color: #262925;
 }
 
 .ui-bruno .vf-map-clear {
