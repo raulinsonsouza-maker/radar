@@ -6211,3 +6211,61 @@ html[data-theme="light"] .multi-pick-option:hover {
     max-height: clamp(130px, 22vh, 215px);
   }
 }
+
+/* ============================================================================
+   CONTRASTE NO TEMA CLARO (filtros avancados, campos desabilitados, chips, checkboxes)
+   ============================================================================ */
+[data-theme="light"] .ui-bruno .vf-adv-group {
+  background: #f4f3ef !important;
+  border-color: #dcd9ce !important;
+  color: #1f241f !important;
+}
+
+[data-theme="light"] .ui-bruno .vf-adv-group label,
+[data-theme="light"] .ui-bruno .vf-adv-group .check-list label,
+[data-theme="light"] .ui-bruno .vf-adv-group .check-list label span {
+  color: #1f241f !important;
+}
+
+[data-theme="light"] .ui-bruno .filter-panel .suggest-pick.disabled,
+[data-theme="light"] .ui-bruno .filter-panel .multi-pick.disabled {
+  opacity: 1 !important;
+}
+
+[data-theme="light"] .ui-bruno .filter-panel .suggest-pick.disabled .multi-pick-label,
+[data-theme="light"] .ui-bruno .filter-panel .multi-pick.disabled .multi-pick-label {
+  color: #4a4f47 !important;
+}
+
+[data-theme="light"] .ui-bruno .filter-panel .suggest-pick.disabled .multi-pick-box,
+[data-theme="light"] .ui-bruno .filter-panel .suggest-pick.disabled .suggest-pick__box,
+[data-theme="light"] .ui-bruno .filter-panel .multi-pick.disabled .multi-pick-box {
+  background: #e6e3da !important;
+  color: #4a4f47 !important;
+  opacity: 1 !important;
+}
+
+[data-theme="light"] .ui-bruno .filter-panel input:disabled,
+[data-theme="light"] .ui-bruno .filter-panel .suggest-pick.disabled input,
+[data-theme="light"] .ui-bruno .filter-panel .multi-pick.disabled input {
+  opacity: 1 !important;
+  color: #4a4f47 !important;
+  -webkit-text-fill-color: #4a4f47 !important;
+}
+
+[data-theme="light"] .ui-bruno .filter-panel input:disabled::placeholder,
+[data-theme="light"] .ui-bruno .filter-panel .suggest-pick.disabled input::placeholder {
+  color: #5c6158 !important;
+  -webkit-text-fill-color: #5c6158 !important;
+  opacity: 1 !important;
+}
+
+[data-theme="light"] .ui-bruno .filter-panel .multi-chip {
+  background: #fef3c7 !important;
+  border-color: #f59e0b !important;
+  color: #78350f !important;
+}
+
+[data-theme="light"] .ui-bruno .filter-panel .multi-chip button {
+  color: #78350f !important;
+}
