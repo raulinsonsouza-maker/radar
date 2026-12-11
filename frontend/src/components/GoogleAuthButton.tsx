@@ -82,7 +82,12 @@ export function GoogleAuthButton({
         await loadGsiScript()
         if (cancelled || !window.google?.accounts?.id || !containerRef.current) return
         setReady(true)
-        const width = Math.min(400, Math.max(240, containerRef.current.offsetWidth || 320))
+        const measured = Math.floor(
+          containerRef.current.offsetWidth ||
+            containerRef.current.parentElement?.clientWidth ||
+            400,
+        )
+        const width = Math.min(400, Math.max(240, measured))
         window.google.accounts.id.initialize({
           client_id: cfg.client_id,
           ux_mode: 'popup',
@@ -113,10 +118,13 @@ export function GoogleAuthButton({
     <div
       className={`google-auth-slot ${ready ? 'is-ready' : ''}`}
       style={{
-        display: ready ? 'flex' : 'none',
+        display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
         width: '100%',
+        minHeight: ready ? 44 : 0,
+        height: ready ? 'auto' : 0,
+        overflow: 'hidden',
         colorScheme: 'light',
         opacity: disabled ? 0.6 : 1,
         pointerEvents: disabled ? 'none' : 'auto',
