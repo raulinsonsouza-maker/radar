@@ -1508,6 +1508,25 @@ class SmartParseRequest(BaseModel):
     q: str = Field(default="", max_length=240)
 
 
+_NICHOS_CACHE: dict[str, Any] = {"ts": 0.0, "rows": []}
+
+
+def _load_nichos_cache() -> list[dict[str, Any]]:
+    now = time.monotonic()
+    cached = _NICHOS_CACHE["rows"]
+    if cached and (now - _NICHOS_CACHE["ts"]) < _MUNICIPIOS_TTL:
+        return cached
+    try:
+        with get_conn() as conn, conn.cursor() as cur:
+            cur.execute("SELECT slug, nome FROM nichos ORDER BY nome")
+            rows = [dict(r) for r in cur.fetchall()]
+        _NICHOS_CACHE["rows"] = rows
+        _NICHOS_CACHE["ts"] = now
+        return rows
+    except Exception:
+        return []
+
+
 @app.post("/api/smart-parse")
 def smart_parse(
     payload: SmartParseRequest,
@@ -1515,7 +1534,11 @@ def smart_parse(
 ):
     from app.smart_search import parse_smart_query
 
-    return parse_smart_query(payload.q, get_municipios=_load_municipios_cache)
+    return parse_smart_query(
+        payload.q,
+        get_municipios=_load_municipios_cache,
+        get_nichos=_load_nichos_cache,
+    )
 
 
 _MUNICIPIOS_CACHE: dict[str, Any] = {"ts": 0.0, "rows": []}

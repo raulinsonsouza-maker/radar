@@ -531,12 +531,21 @@ export async function googleAuthRequest(payload: GoogleAuthPayload): Promise<Goo
 export type SmartParseResult = {
   understood: boolean
   setores?: string[]
+  nicho?: string[]
   ufs?: string[]
   municipios?: { codigo: string; nome: string; uf: string }[]
   porte?: string
+  idade_min?: string
+  idade_max?: string
+  capital_min?: string
+  capital_max?: string
+  matriz_filial?: string
   tem_telefone?: boolean
   tem_email?: boolean
+  tem_socio_admin?: boolean
+  ddd?: string
   q_restante?: string
+  summary?: string[]
 }
 
 export async function parseSmartQuery(q: string): Promise<SmartParseResult> {

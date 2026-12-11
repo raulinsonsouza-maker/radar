@@ -79,6 +79,8 @@ export default function ProspectosBruno() {
   const [nichoQuery, setNichoQuery] = useState('')
   const [subnichoQuery, setSubnichoQuery] = useState('')
   const [commandQuery, setCommandQuery] = useState(() => loadSavedFilters().q)
+  const [smartSummary, setSmartSummary] = useState<string[]>([])
+  const [showSuggestions, setShowSuggestions] = useState(false)
   const [activeStep, setActiveStep] = useState<1 | 2 | 3 | null>(1)
   const [completedSteps, setCompletedSteps] = useState<{ 1: boolean; 2: boolean; 3: boolean }>(() => {
     const saved = loadSavedFilters()
@@ -371,31 +373,59 @@ export default function ProspectosBruno() {
     setFilters((prev) => ({ ...prev, [key]: value }))
   }
 
-  async function explore(e?: FormEvent) {
+  async function explore(e?: FormEvent, overrideQuery?: string) {
     e?.preventDefault()
-    let next: Filters = { ...filters, q: commandQuery, page: 1 }
-    const raw = commandQuery.trim()
+    setShowSuggestions(false)
+    const raw = (overrideQuery !== undefined ? overrideQuery : commandQuery).trim()
+    let next: Filters = { ...filters, q: raw, page: 1 }
     if (raw) {
       try {
         const parsed = await parseSmartQuery(raw)
         if (parsed.understood) {
+          // Nova busca limpa filtros anteriores para nao acumular
           next = {
-            ...next,
-            setores: parsed.setores?.length ? parsed.setores : next.setores,
-            ufs: parsed.ufs?.length ? parsed.ufs : next.ufs,
-            municipios: parsed.municipios?.length
-              ? parsed.municipios.map((m) => m.codigo)
-              : next.municipios,
-            porte: parsed.porte || next.porte,
-            tem_telefone: parsed.tem_telefone ? true : next.tem_telefone,
-            tem_email: parsed.tem_email ? true : next.tem_email,
+            ...defaultFilters,
+            setores: parsed.setores || [],
+            nicho: parsed.nicho || [],
+            ufs: parsed.ufs || [],
+            municipios: (parsed.municipios || []).map((m) => m.codigo),
+            porte: parsed.porte || '',
+            idade_min: parsed.idade_min || '',
+            idade_max: parsed.idade_max || '',
+            capital_min: parsed.capital_min || '',
+            capital_max: parsed.capital_max || '',
+            matriz_apenas: parsed.matriz_filial === '2' ? false : defaultFilters.matriz_apenas,
+            tem_telefone: Boolean(parsed.tem_telefone),
+            tem_email: Boolean(parsed.tem_email),
+            tem_socio_admin: Boolean(parsed.tem_socio_admin),
             q: parsed.q_restante ?? '',
+            page: 1,
           }
+          if (parsed.municipios?.length) {
+            setCityNames((prev) => {
+              const copy = { ...prev }
+              for (const m of parsed.municipios!) copy[m.codigo] = `${m.nome} (${m.uf})`
+              return copy
+            })
+          }
+          setSmartSummary(parsed.summary || [])
+        } else {
+          setSmartSummary([])
         }
       } catch {
-        /* segue com busca literal se falhar */
+        setSmartSummary([])
       }
+    } else {
+      setSmartSummary([])
     }
+    setFilters(next)
+    void runSearch(next)
+  }
+
+  function searchLiteral() {
+    const raw = commandQuery.trim()
+    setSmartSummary([])
+    const next: Filters = { ...defaultFilters, q: raw, page: 1 }
     setFilters(next)
     void runSearch(next)
   }
@@ -678,11 +708,37 @@ export default function ProspectosBruno() {
           </svg>
           <input
             type="search"
-              placeholder="Ex.: Construtoras em São Paulo, Clínicas em Sorocaba com WhatsApp..."
+            placeholder="Ex.: Construtoras em São Paulo, Clínicas em Sorocaba com WhatsApp..."
             aria-label="Segmento ou empresa"
             value={commandQuery}
+            onFocus={() => setShowSuggestions(true)}
+            onBlur={() => window.setTimeout(() => setShowSuggestions(false), 160)}
             onChange={(e) => setCommandQuery(e.target.value)}
           />
+          {showSuggestions && !commandQuery.trim() && (
+            <div className="smart-suggestions" role="listbox" aria-label="Exemplos de busca">
+              <div className="smart-suggestions__head">Experimente buscar por:</div>
+              {[
+                'Construtoras na cidade de São Paulo',
+                'Clínicas em Sorocaba com WhatsApp',
+                'Restaurantes no Sul com mais de 3 anos',
+                'Software e TI em SP e MG com e-mail',
+              ].map((ex) => (
+                <button
+                  key={ex}
+                  type="button"
+                  className="smart-suggestions__item"
+                  onMouseDown={(ev) => {
+                    ev.preventDefault()
+                    setCommandQuery(ex)
+                    void explore(undefined, ex)
+                  }}
+                >
+                  {ex}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         {activeChips.length > 0 && (
           <div className="vf-active-wrap">
@@ -734,6 +790,24 @@ export default function ProspectosBruno() {
           <span>↗</span>
         </button>
       </form>
+
+      {smartSummary.length > 0 && (
+        <div className="smart-feedback" role="status">
+          <span className="smart-feedback__label">Entendemos:</span>
+          <div className="smart-feedback__chips">
+            {smartSummary.map((chip) => (
+              <span key={chip} className="smart-feedback__chip">
+                {chip}
+              </span>
+            ))}
+          </div>
+          {commandQuery.trim() && (
+            <button type="button" className="smart-feedback__literal" onClick={searchLiteral}>
+              Buscar &ldquo;{commandQuery.trim()}&rdquo; como nome de empresa
+            </button>
+          )}
+        </div>
+      )}
 
       {error && <div className="bruno-banner-error">{error}</div>}
 
@@ -1382,7 +1456,19 @@ export default function ProspectosBruno() {
                                 </div>
                               </td>
                               <td>
-                                <span className="size-tag">{porteTag(item)}</span>
+                                <span
+                                  className={`size-tag ${
+                                    item.porte === '01'
+                                      ? 'size-tag--micro'
+                                      : item.porte === '03'
+                                        ? 'size-tag--pequena'
+                                        : item.porte === '05'
+                                          ? 'size-tag--grande'
+                                          : ''
+                                  }`}
+                                >
+                                  {porteTag(item)}
+                                </span>
                               </td>
                               <td>
                                 <div className="row-actions">
