@@ -206,11 +206,11 @@
 .le-page input.le-search,
 .lc-page input.le-search {
   width: 100%;
-  background: #ffffff;
-  border: 1px solid rgba(11, 12, 11, 0.16);
+  background: #ffffff !important;
+  border: 1px solid rgba(11, 12, 11, 0.16) !important;
   border-radius: 10px;
   padding: 11px 14px;
-  color: var(--le-ink);
+  color: #0b0c0b !important;
   font: inherit;
   font-size: 14px;
   margin-bottom: 14px;

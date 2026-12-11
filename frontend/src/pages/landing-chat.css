@@ -11,6 +11,7 @@
   --lc-lime-hover: #f0bc73;
   --lc-bg: #f6f5f1;
   --lc-bot-bg: #ebe9e2;
+  color-scheme: light;
   --lc-ink: #0b0c0b;
   --lc-muted: #62645e;
   --lc-line: rgba(11, 12, 11, 0.12);
@@ -300,12 +301,14 @@
   font-size: 15px;
 }
 
-.lc-pill input {
+.lc-page .lc-pill input {
   flex: 1;
   min-width: 0;
-  border: none;
+  border: none !important;
   outline: none;
-  background: transparent;
+  background: transparent !important;
+  color: var(--lc-ink, #0b0c0b) !important;
+  box-shadow: none !important;
   font: inherit;
   font-size: 15px;
   color: var(--lc-ink);
