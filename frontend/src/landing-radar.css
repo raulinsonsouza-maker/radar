@@ -524,3 +524,82 @@
     font-size: 12px;
   }
 }
+
+/* ── Contraste garantido nas seções claras (desktop + mobile) ── */
+.lp-radar .hero,
+.lp-radar .comparison,
+.lp-radar .audience,
+.lp-radar .how,
+.lp-radar .details,
+.lp-radar .faq {
+  color: #0b0c0b;
+}
+
+.lp-radar .hero .eyebrow,
+.lp-radar .comparison .eyebrow,
+.lp-radar .audience .eyebrow,
+.lp-radar .how .eyebrow,
+.lp-radar .details .eyebrow,
+.lp-radar .faq .eyebrow {
+  color: #795b36;
+}
+
+.lp-radar .hero .eyebrow:before,
+.lp-radar .comparison .eyebrow:before,
+.lp-radar .audience .eyebrow:before,
+.lp-radar .how .eyebrow:before,
+.lp-radar .details .eyebrow:before,
+.lp-radar .faq .eyebrow:before {
+  background: #b8843f;
+}
+
+.lp-radar .hero h1,
+.lp-radar .comparison h2,
+.lp-radar .audience h2,
+.lp-radar .audience h3,
+.lp-radar .how h2,
+.lp-radar .how h3,
+.lp-radar .details h2,
+.lp-radar .faq h2,
+.lp-radar .faq summary {
+  color: #0b0c0b;
+}
+
+.lp-radar .hero h1 span {
+  color: #795b36;
+}
+
+.lp-radar .hero .lead,
+.lp-radar .comparison p,
+.lp-radar .compare-grid ul,
+.lp-radar .audience p,
+.lp-radar .how p,
+.lp-radar .details p,
+.lp-radar .faq details p {
+  color: #3f423c;
+}
+
+.lp-radar .hero .action-note {
+  color: #52554e;
+}
+
+.lp-radar .nav-login {
+  color: #0b0c0b;
+}
+
+/* Seções escuras preservam alto contraste claro */
+.lp-radar .benefits,
+.lp-radar .product-demo,
+.lp-radar footer {
+  color: #fafaf7;
+}
+
+.lp-radar .benefits .eyebrow,
+.lp-radar .product-demo .eyebrow {
+  color: #f0c887;
+}
+
+.lp-radar .benefits p,
+.lp-radar .product-demo p {
+  color: #d4d6cf;
+}
