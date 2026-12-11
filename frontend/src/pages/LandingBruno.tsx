@@ -1,668 +1,442 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { maskWhatsappBr, phoneDigits, submitLeadCapture } from '../api'
-import '../bruno-landing.css'
+import { trackEvent } from '../analytics'
+import { Seo, SEO_DEFAULT, SEO_LANDING_JSON_LD } from '../components/Seo'
+import { WhatsAppSupport } from '../components/WhatsAppSupport'
+import '../landing-radar.css'
 
-function BrandMark({ light = false }: { light?: boolean }) {
-  return (
-    <Link
-      className={`brand brand--inline ${light ? 'brand--light' : 'brand--dark'}`}
-      to="/"
-      aria-label="Symbius Radar"
-    >
-      <svg className="brand__mark" viewBox="0 0 40 40" aria-hidden="true">
-        <path d="M20 5.5a14.5 14.5 0 1 1-10.25 4.25" />
-        <path d="M20 11a9 9 0 1 1-6.36 2.64" />
-        <path d="M20 16.25A3.75 3.75 0 1 1 16.25 20" />
-        <path d="M20 20 7 7" />
-      </svg>
-      <span className="brand__name">Symbius</span>
-      <span className="brand__product">Radar</span>
-    </Link>
-  )
+const CTA = 'Teste grátis · 24h'
+
+function trackCta(location: string) {
+  trackEvent('cta_click', { location })
 }
 
 export default function LandingBruno() {
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [nome, setNome] = useState('')
-  const [email, setEmail] = useState('')
-  const [whatsapp, setWhatsapp] = useState('')
-  const [leadSubmitting, setLeadSubmitting] = useState(false)
-  const [leadError, setLeadError] = useState<string | null>(null)
-  const [leadDone, setLeadDone] = useState(false)
+  const videoRef = useRef<HTMLVideoElement>(null)
 
   useEffect(() => {
-    const items = document.querySelectorAll('.lp-bruno .reveal')
-    if (!('IntersectionObserver' in window)) {
-      items.forEach((el) => el.classList.add('is-visible'))
-      return
+    const video = videoRef.current
+    if (!video) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      video.pause()
     }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('is-visible')
-            observer.unobserve(entry.target)
-          }
-        }
-      },
-      { threshold: 0.12 },
-    )
-    items.forEach((el) => observer.observe(el))
-    return () => observer.disconnect()
   }, [])
 
-  async function onLeadSubmit(e: FormEvent) {
-    e.preventDefault()
-    setLeadError(null)
-    setLeadSubmitting(true)
-    try {
-      await submitLeadCapture({ nome, email, whatsapp: phoneDigits(whatsapp) })
-      setLeadDone(true)
-      setNome('')
-      setEmail('')
-      setWhatsapp('')
-    } catch (err) {
-      setLeadError(err instanceof Error ? err.message : 'Não foi possível enviar.')
-    } finally {
-      setLeadSubmitting(false)
-    }
-  }
-
   return (
-    <div className="lp-bruno landing-page">
-      <header className={`site-header${menuOpen ? ' menu-open' : ''}`}>
-        <div className="site-header__inner">
-          <BrandMark />
+    <div className="lp-radar">
+      <Seo
+        title="Radar Symbius — mais direção para sua prospecção B2B"
+        description={
+          SEO_DEFAULT.description ||
+          'Encontre empresas com perfil para sua venda e dê mais direção à prospecção B2B com o Radar Symbius.'
+        }
+        path="/"
+        jsonLd={SEO_LANDING_JSON_LD}
+      />
 
-          <nav className="site-nav" aria-label="Navegação principal">
-            <a href="#produto" onClick={() => setMenuOpen(false)}>
-              Produto
-            </a>
-            <a href="#metodo" onClick={() => setMenuOpen(false)}>
-              Como funciona
-            </a>
-            <a href="#confianca" onClick={() => setMenuOpen(false)}>
-              Dados
-            </a>
-            <a href="#contato" onClick={() => setMenuOpen(false)}>
-              Contato
-            </a>
-          </nav>
-
-          <div className="header-actions">
-            <Link className="text-link" to="/login">
+      <header>
+        <div className="wrap nav">
+          <a className="logo" href="#inicio" aria-label="Radar Symbius, início">
+            <img className="brand-icon" src="/favicon.svg" alt="" /> Symbius
+            <span className="brand-product">Radar</span>
+          </a>
+          <nav className="nav-right" aria-label="Navegação principal">
+            <Link className="nav-login" to="/login">
               Entrar
             </Link>
-            <a className="button button--dark button--small" href="#contato">
-              Falar com a Symbius
-              <span aria-hidden="true">↗</span>
-            </a>
-          </div>
-
-          <button
-            className="menu-toggle"
-            type="button"
-            aria-label="Abrir menu"
-            aria-expanded={menuOpen}
-            onClick={() => setMenuOpen((v) => !v)}
-          >
-            <span />
-            <span />
-          </button>
+            <Link className="button small" to="/checkout" onClick={() => trackCta('nav')}>
+              {CTA}
+            </Link>
+          </nav>
         </div>
       </header>
 
       <main>
-        <section className="hero">
-          <div className="hero__grid page-shell">
-            <div className="hero__content reveal">
-              <div className="eyebrow eyebrow--dark">
-                <span className="eyebrow__index">01</span>
-                Inteligência comercial
-              </div>
+        <section className="hero" id="inicio">
+          <div className="wrap hero-grid">
+            <div>
+              <div className="eyebrow">Prospecção B2B</div>
               <h1>
-                Encontre o mercado
-                <span>antes da concorrência.</span>
+                Encontre as empresas certas para <span>vender</span>.
               </h1>
-              <p className="hero__lead">
-                Transforme dados públicos em uma visão clara de quem abordar, onde
-                encontrar e por que cada empresa importa.
+              <p className="lead">
+                Filtre 10,9 milhões de empresas ativas por segmento, cidade e porte, e
+                monte sua lista de prospecção em minutos.
               </p>
-              <div className="hero__actions">
-                <a className="button button--dark" href="#contato">
-                  Falar com a Symbius
-                  <span aria-hidden="true">↗</span>
-                </a>
-                <a className="button button--ghost-dark" href="#produto">
-                  Ver o produto
-                  <span className="button__play" aria-hidden="true">
-                    ▶
-                  </span>
-                </a>
-              </div>
-            </div>
-
-            <div
-              className="hero-visual reveal reveal--delay"
-              aria-label="Visualização do mercado monitorado pelo Radar"
-            >
-              <div className="hero-visual__meta hero-visual__meta--top">
-                <span>Base monitorada</span>
-                <strong>10.5M</strong>
-                <small>empresas brasileiras</small>
-              </div>
-
-              <div className="market-orbit" aria-hidden="true">
-                <span className="market-orbit__ring market-orbit__ring--one" />
-                <span className="market-orbit__ring market-orbit__ring--two" />
-                <span className="market-orbit__ring market-orbit__ring--three" />
-                <span className="market-orbit__sweep" />
-                <span className="market-orbit__core">
-                  <b>RADAR</b>
-                  <small>live</small>
-                </span>
-                <span className="market-dot market-dot--1" />
-                <span className="market-dot market-dot--2" />
-                <span className="market-dot market-dot--3" />
-                <span className="market-dot market-dot--4" />
-                <span className="market-dot market-dot--5" />
-                <span className="market-dot market-dot--6" />
-              </div>
-
-              <div className="hero-visual__card">
-                <span className="status-dot" />
-                <div>
-                  <small>Oportunidade detectada</small>
-                  <strong>+1.284 empresas</strong>
-                </div>
-                <span className="trend-pill">+18%</span>
-              </div>
-
-              <div className="hero-visual__label">
-                <span>SP · Serviços B2B</span>
-                <b>87%</b>
-              </div>
-            </div>
-          </div>
-
-          <div className="hero__foot page-shell">
-            <div className="client-proof">
-              <div className="avatar-stack" aria-hidden="true">
-                <span>BM</span>
-                <span>AR</span>
-                <span>TC</span>
-              </div>
-              <p>
-                <strong>Times comerciais</strong>
-                <br />
-                decidem com o Radar
-              </p>
-            </div>
-            <div className="hero-stat">
-              <span>91,4%</span>
-              <p>
-                de cobertura cadastral
-                <br />
-                em empresas ativas
-              </p>
-            </div>
-            <p className="hero-note">
-              Dados estruturados para revelar nichos, territórios e sinais comerciais
-              que listas convencionais não mostram.
-            </p>
-          </div>
-        </section>
-
-        <section className="dark-intro section-dark" id="produto">
-          <div className="page-shell">
-            <div className="section-heading section-heading--split reveal">
-              <div>
-                <div className="eyebrow">
-                  <span className="eyebrow__index">02</span>
-                  Um novo ponto de vista
-                </div>
-                <h2>
-                  Seu mercado não é uma lista.
-                  <br />
-                  <span>É um sistema vivo.</span>
-                </h2>
-              </div>
-              <p>
-                O Radar organiza mais de 10 milhões de empresas ativas em uma interface feita para
-                explorar, comparar e agir — sem planilhas genéricas ou buscas às cegas.
-              </p>
-            </div>
-
-            <div className="signal-stage reveal">
-              <div className="signal-stage__radar" aria-hidden="true">
-                <div className="signal-stage__rings" />
-                <div className="signal-stage__sweep" />
-                <span className="signal-node signal-node--a">
-                  <i /> SaaS
-                </span>
-                <span className="signal-node signal-node--b">
-                  <i /> Saúde
-                </span>
-                <span className="signal-node signal-node--c">
-                  <i /> Logística
-                </span>
-                <span className="signal-node signal-node--d">
-                  <i /> Indústria
-                </span>
-                <div className="signal-stage__center">
-                  <strong>18.642</strong>
-                  <span>oportunidades</span>
-                </div>
-              </div>
-              <div className="signal-stage__insight">
-                <span className="live-chip">
-                  <i /> Mercado em movimento
-                </span>
-                <h3>
-                  Leia os sinais.
-                  <br />
-                  Encontre o momento.
-                </h3>
-                <p>
-                  Combine localização, atividade, porte, maturidade e disponibilidade
-                  de contato para formar um mercado que faz sentido para sua estratégia.
-                </p>
-                <Link className="inline-link" to="/login">
-                  Abrir inteligência de mercado <span>↗</span>
+              <div className="actions">
+                <Link className="button" to="/checkout" onClick={() => trackCta('hero')}>
+                  {CTA}
                 </Link>
+                <span className="action-note">24 horas grátis · sem cartão</span>
               </div>
             </div>
-          </div>
-        </section>
-
-        <section className="method-section section-dark" id="metodo">
-          <div className="page-shell">
-            <div className="section-heading reveal">
-              <div className="eyebrow">
-                <span className="eyebrow__index">03</span>
-                Método Radar
-              </div>
-              <h2>
-                Da hipótese comercial
-                <br />
-                <span>à próxima conversa.</span>
-              </h2>
-            </div>
-
-            <div className="method-grid">
-              <article className="method-card reveal">
-                <div className="method-card__top">
-                  <span>01</span>
-                  <svg viewBox="0 0 48 48" aria-hidden="true">
-                    <circle cx="24" cy="24" r="16" />
-                    <path d="m24 8 4 16-4 16-4-16 4-16Z" />
-                  </svg>
+            <div className="visual">
+              <div className="orb" aria-hidden="true" />
+              <div
+                className="hero-card"
+                role="img"
+                aria-label="Exemplo de busca no Radar: 19.100 empresas encontradas para suplementos, com 88% de cobertura de contato"
+              >
+                <div className="hero-card__top">
+                  <span className="hero-card__dot" aria-hidden="true" />
+                  <span>Exemplo de busca</span>
                 </div>
-                <h3>Defina o território</h3>
-                <p>
-                  Comece pelo nicho, região e perfil de empresa que traduzem seu cliente
-                  ideal.
-                </p>
-                <small>Segmento · CNAE · localização</small>
-              </article>
-
-              <article className="method-card reveal reveal--delay-sm">
-                <div className="method-card__top">
-                  <span>02</span>
-                  <svg viewBox="0 0 48 48" aria-hidden="true">
-                    <circle cx="24" cy="24" r="16" />
-                    <circle cx="24" cy="24" r="6" />
-                    <path d="M24 2v8M24 38v8M2 24h8M38 24h8" />
-                  </svg>
+                <div className="hero-card__search">
+                  <span className="hero-card__q">suplementos</span>
+                  <span className="hero-card__go">Buscar</span>
                 </div>
-                <h3>Refine os sinais</h3>
-                <p>
-                  Combine dados cadastrais e comerciais para remover ruído e elevar a
-                  aderência.
-                </p>
-                <small>Porte · contato · maturidade</small>
-              </article>
-
-              <article className="method-card method-card--accent reveal reveal--delay">
-                <div className="method-card__top">
-                  <span>03</span>
-                  <svg viewBox="0 0 48 48" aria-hidden="true">
-                    <path d="M8 24h30M28 14l10 10-10 10" />
-                    <circle cx="10" cy="24" r="6" />
-                  </svg>
+                <div className="hero-card__chips">
+                  <span>Empresas em operação</span>
+                  <span>Com telefone</span>
+                  <span>Com e-mail</span>
                 </div>
-                <h3>Transforme em ação</h3>
-                <p>
-                  Analise, selecione e organize as empresas certas para sua próxima
-                  abordagem.
-                </p>
-                <small>Listas · decisores · exportação</small>
-              </article>
-            </div>
-          </div>
-        </section>
-
-        <section className="product-section section-dark" id="confianca">
-          <div className="page-shell">
-            <div className="product-copy reveal">
-              <div className="eyebrow">
-                <span className="eyebrow__index">04</span>
-                Visão operacional
-              </div>
-              <h2>
-                Tudo que importa.
-                <br />
-                <span>Na mesma leitura.</span>
-              </h2>
-              <p>
-                Uma experiência desenhada para comparar empresas com velocidade e
-                preservar o contexto de cada oportunidade.
-              </p>
-
-              <ul className="feature-list">
-                <li>
-                  <span>01</span>
+                <div className="hero-card__kpis">
                   <div>
-                    <b>Filtros comerciais reais</b>
-                    <small>Do macro ao específico, sem perder o raciocínio.</small>
+                    <small>Empresas encontradas</small>
+                    <strong>19.100</strong>
+                    <em>Estimativa da base ativa</em>
                   </div>
-                </li>
-                <li>
-                  <span>02</span>
                   <div>
-                    <b>Contatos e contexto</b>
-                    <small>Informação útil para decidir o próximo passo.</small>
-                  </div>
-                </li>
-                <li>
-                  <span>03</span>
-                  <div>
-                    <b>Listas vivas</b>
-                    <small>Organize territórios e acompanhe sua tese comercial.</small>
-                  </div>
-                </li>
-              </ul>
-            </div>
-
-            <div className="product-window reveal reveal--delay" aria-label="Prévia da plataforma Radar">
-              <div className="product-window__bar">
-                <div className="product-window__brand">
-                  <span className="mini-mark" /> Radar
-                </div>
-                <div className="window-dots">
-                  <i />
-                  <i />
-                  <i />
-                </div>
-              </div>
-              <div className="product-window__body">
-                <aside className="mini-sidebar">
-                  <span className="mini-sidebar__active" />
-                  <span />
-                  <span />
-                  <span />
-                  <span />
-                </aside>
-                <div className="mini-dashboard">
-                  <div className="mini-dashboard__title">
-                    <div>
-                      <small>Explorar mercado</small>
-                      <b>Empresas em São Paulo</b>
-                    </div>
-                    <button type="button">Exportar</button>
-                  </div>
-                  <div className="mini-stats">
-                    <div>
-                      <small>Empresas</small>
-                      <b>18.642</b>
-                      <em>+8,2%</em>
-                    </div>
-                    <div>
-                      <small>Com telefone</small>
-                      <b>14.091</b>
-                      <em>75,6%</em>
-                    </div>
-                    <div className="mini-chart">
-                      <span />
-                      <span />
-                      <span />
-                      <span />
-                      <span />
-                      <span />
-                    </div>
-                  </div>
-                  <div className="mini-table">
-                    <div className="mini-table__head">
-                      <span>EMPRESA</span>
-                      <span>SEGMENTO</span>
-                      <span>LOCAL</span>
-                      <span>SINAL</span>
-                    </div>
-                    <div>
-                      <span>
-                        <i className="company-icon">N</i> Nexo Tecnologia
-                      </span>
-                      <span>Software B2B</span>
-                      <span>São Paulo</span>
-                      <span>
-                        <b className="score score--high">92</b>
-                      </span>
-                    </div>
-                    <div>
-                      <span>
-                        <i className="company-icon">A</i> Atria Saúde
-                      </span>
-                      <span>Clínicas</span>
-                      <span>Campinas</span>
-                      <span>
-                        <b className="score">86</b>
-                      </span>
-                    </div>
-                    <div>
-                      <span>
-                        <i className="company-icon">V</i> Vértice Log
-                      </span>
-                      <span>Logística</span>
-                      <span>Jundiaí</span>
-                      <span>
-                        <b className="score">81</b>
-                      </span>
-                    </div>
-                    <div>
-                      <span>
-                        <i className="company-icon">O</i> Onda Solar
-                      </span>
-                      <span>Energia</span>
-                      <span>Sorocaba</span>
-                      <span>
-                        <b className="score">78</b>
-                      </span>
-                    </div>
+                    <small>Cobertura de contato</small>
+                    <strong>88%</strong>
+                    <i aria-hidden="true">
+                      <b style={{ width: '88%' }} />
+                    </i>
                   </div>
                 </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="trust-section section-dark">
-          <div className="page-shell">
-            <div className="trust-panel reveal">
-              <div>
-                <div className="eyebrow">
-                  <span className="eyebrow__index">05</span>
-                  Por que confiar
-                </div>
-                <h2>
-                  Dados oficiais.
-                  <br />
-                  <span>Leitura comercial.</span>
-                </h2>
-              </div>
-              <div className="trust-metrics">
-                <div>
-                  <strong>10.463.086</strong>
-                  <span>empresas ativas na base</span>
-                </div>
-                <div>
-                  <strong>5.570</strong>
-                  <span>municípios cobertos</span>
-                </div>
-                <div>
-                  <strong>40+</strong>
-                  <span>critérios de segmentação</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="pricing-section section-light" id="contato">
-          <div className="page-shell pricing-grid">
-            <div className="pricing-copy reveal">
-              <div className="eyebrow eyebrow--dark">
-                <span className="eyebrow__index">06</span>
-                Fale com a Symbius
-              </div>
-              <h2>
-                Quer o Radar
-                <br />
-                no seu time?
-              </h2>
-              <p>
-                Deixe seus dados. Nossa equipe entra em contato para entender seu
-                mercado e liberar o acesso certo para a sua operação.
-              </p>
-            </div>
-            <div className="lead-card reveal reveal--delay">
-              <div className="lead-card__top">
-                <span>Formulário de conversão</span>
-                <i>Resposta rápida</i>
-              </div>
-              {leadDone ? (
-                <div className="lead-card__success" role="status">
-                  <strong>Obrigado!</strong>
+                <div className="hero-card__bars">
+                  <small>Concentração por estado</small>
                   <p>
-                    Recebemos seus dados. Em breve entraremos em contato pelo
-                    WhatsApp ou e-mail.
+                    <span>SP</span>
+                    <i aria-hidden="true">
+                      <b style={{ width: '100%' }} />
+                    </i>
+                  </p>
+                  <p>
+                    <span>MG</span>
+                    <i aria-hidden="true">
+                      <b style={{ width: '58%' }} />
+                    </i>
+                  </p>
+                  <p>
+                    <span>GO</span>
+                    <i aria-hidden="true">
+                      <b style={{ width: '41%' }} />
+                    </i>
+                  </p>
+                  <p>
+                    <span>RS</span>
+                    <i aria-hidden="true">
+                      <b style={{ width: '33%' }} />
+                    </i>
                   </p>
                 </div>
-              ) : (
-                <form className="lead-form" onSubmit={onLeadSubmit} noValidate>
-                  <label htmlFor="lead-nome">
-                    Nome
-                    <input
-                      id="lead-nome"
-                      name="nome"
-                      type="text"
-                      autoComplete="name"
-                      placeholder="Seu nome"
-                      required
-                      minLength={2}
-                      value={nome}
-                      onChange={(e) => setNome(e.target.value)}
-                    />
-                  </label>
-                  <label htmlFor="lead-email">
-                    E-mail
-                    <input
-                      id="lead-email"
-                      name="email"
-                      type="email"
-                      autoComplete="email"
-                      placeholder="voce@empresa.com"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                    />
-                  </label>
-                  <label htmlFor="lead-whatsapp">
-                    WhatsApp
-                    <input
-                      id="lead-whatsapp"
-                      name="whatsapp"
-                      type="tel"
-                      inputMode="numeric"
-                      autoComplete="tel-national"
-                      placeholder="(11) 99999-9999"
-                      required
-                      maxLength={15}
-                      value={whatsapp}
-                      onChange={(e) => setWhatsapp(maskWhatsappBr(e.target.value))}
-                    />
-                  </label>
-                  {leadError && (
-                    <p className="lead-form__error" role="alert">
-                      {leadError}
-                    </p>
-                  )}
-                  <button
-                    className="button button--light button--wide"
-                    type="submit"
-                    disabled={leadSubmitting}
-                  >
-                    {leadSubmitting ? 'Enviando…' : 'Falar com a Symbius'}
-                    <span>↗</span>
-                  </button>
-                  <small className="lead-form__hint">
-                    Usamos seus dados só para retorno comercial da Symbius.
-                  </small>
-                </form>
-              )}
+              </div>
             </div>
           </div>
         </section>
 
-        <section className="final-cta section-dark">
-          <div className="page-shell final-cta__inner reveal">
-            <div>
-              <span className="live-chip">
-                <i /> Seu mercado está ativo
-              </span>
-              <h2>
-                Descubra quem
-                <br />
-                está no seu Radar.
-              </h2>
+        <div className="ticker">
+          <div className="wrap ticker-inner">
+            <span>
+              <b>✳</b> Encontre empresas
+            </span>
+            <span>
+              <b>✳</b> Defina seu público
+            </span>
+            <span>
+              <b>✳</b> Comece conversas melhores
+            </span>
+          </div>
+        </div>
+
+        <section className="product-demo" id="veja-em-acao">
+          <div className="wrap">
+            <div className="demo-intro">
+              <div>
+                <div className="eyebrow">Veja o Radar em ação</div>
+                <h2>Do mercado ao próximo contato, com mais clareza.</h2>
+              </div>
+              <p>
+                Encontre empresas, refine sua busca e acompanhe oportunidades em
+                uma visão feita para a rotina comercial.
+              </p>
             </div>
-            <a className="button button--light" href="#contato">
-              Falar com a Symbius <span>↗</span>
-            </a>
+            <div className="demo-frame">
+              <div className="demo-bar">
+                <span>RADAR SYMBIUS</span>
+                <span>PROSPECÇÃO EM AÇÃO</span>
+              </div>
+              <video
+                ref={videoRef}
+                className="demo-video"
+                autoPlay
+                muted
+                loop
+                playsInline
+                preload="metadata"
+                poster="/radar-poster.jpg"
+                aria-label="Demonstração do Radar Symbius: busca de empresas, filtros de prospecção e organização de oportunidades."
+              >
+                <source src="/radar-em-acao.webm" type="video/webm" />
+                <source src="/radar-em-acao.mp4" type="video/mp4" />
+              </video>
+            </div>
+            <div className="demo-foot">
+              <span>Encontre empresas</span>
+              <span>Refine seu público</span>
+              <span>Organize oportunidades</span>
+              <Link className="button" to="/checkout" onClick={() => trackCta('demo')}>
+                {CTA}
+              </Link>
+            </div>
+          </div>
+        </section>
+
+        <section className="benefits" id="beneficios">
+          <div className="wrap">
+            <div className="section-head">
+              <div>
+                <div className="eyebrow">Prospecção com método</div>
+                <h2>Seu time tem mais o que fazer do que procurar empresas.</h2>
+              </div>
+              <p>
+                Quando a busca tem direção, sua equipe pode dedicar mais atenção
+                ao que importa: conversar com empresas que fazem sentido para o
+                negócio.
+              </p>
+            </div>
+            <div className="cards">
+              <article className="card">
+                <div className="icon">⌕</div>
+                <h3>Chegue às empresas certas</h3>
+                <p>
+                  Defina o perfil que procura e use filtros comerciais para
+                  encontrar empresas alinhadas à sua estratégia.
+                </p>
+              </article>
+              <article className="card">
+                <div className="icon">◎</div>
+                <h3>Ganhe foco na prospecção</h3>
+                <p>
+                  Veja onde estão as oportunidades e direcione o esforço
+                  comercial para um mercado mais relevante.
+                </p>
+              </article>
+              <article className="card">
+                <div className="icon">✳</div>
+                <h3>Comece conversas melhores</h3>
+                <p>
+                  Consulte informações públicas de CNPJ antes da abordagem e
+                  entenda melhor com quem sua equipe vai falar.
+                </p>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <section className="how" id="como-funciona">
+          <div className="wrap">
+            <div className="eyebrow">Como funciona</div>
+            <h2>Da busca à abordagem em três passos.</h2>
+            <div className="how-grid">
+              <article>
+                <span>01</span>
+                <h3>Defina seu público</h3>
+                <p>
+                  Escolha critérios como segmento ou CNAE, estado, cidade e porte
+                  para buscar empresas com o perfil que você procura.
+                </p>
+              </article>
+              <article>
+                <span>02</span>
+                <h3>Explore as empresas</h3>
+                <p>
+                  Veja os resultados e consulte dados cadastrais, atividade,
+                  localização e contatos disponíveis para conhecer cada empresa.
+                </p>
+              </article>
+              <article>
+                <span>03</span>
+                <h3>Leve para a prospecção</h3>
+                <p>
+                  Salve as oportunidades no CRM interno e acompanhe cada empresa
+                  ao longo do funil comercial.
+                </p>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <section className="details">
+          <div className="wrap details-grid">
+            <div>
+              <div className="eyebrow">O que você encontra</div>
+              <h2>Mais informação para decidir quem abordar.</h2>
+              <p>
+                O Radar organiza dados públicos de CNPJ da Receita Federal em uma
+                busca comercial. As informações e contatos disponíveis variam
+                conforme o cadastro de cada empresa.
+              </p>
+            </div>
+            <div className="data-card">
+              <div className="data-top">
+                <strong>Dados da empresa</strong>
+                <span>CONFORME DISPONIBILIDADE</span>
+              </div>
+              <div className="data-list">
+                <span>Razão social e CNPJ</span>
+                <span>Atividade econômica / CNAE</span>
+                <span>Localização e endereço</span>
+                <span>Porte e capital social</span>
+                <span>Telefone e e-mail disponíveis</span>
+              </div>
+              <p>
+                Consulte informações e organize oportunidades no CRM interno para
+                apoiar sua prospecção.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section className="audience" id="para-quem-e">
+          <div className="wrap">
+            <div className="eyebrow">Para quem é</div>
+            <h2>Feito para quem precisa de mais conversas comerciais.</h2>
+            <div className="audience-grid">
+              <article>
+                <h3>Donos de negócio</h3>
+                <p>
+                  Que precisam de novos clientes e querem saber para quais empresas
+                  vale a pena ligar primeiro.
+                </p>
+              </article>
+              <article>
+                <h3>Representantes comerciais</h3>
+                <p>
+                  Que prospectam por região ou segmento e precisam de listas prontas
+                  para abordar.
+                </p>
+              </article>
+              <article>
+                <h3>Equipes de vendas B2B</h3>
+                <p>
+                  Que organizam a prospecção e levam para o CRM apenas empresas com o
+                  perfil certo.
+                </p>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <section className="faq">
+          <div className="wrap">
+            <div className="eyebrow">Dúvidas frequentes</div>
+            <h2>Entenda o que você recebe.</h2>
+            <div className="faq-list">
+              <details>
+                <summary>De onde vêm os dados das empresas?</summary>
+                <p>
+                  O Radar organiza dados públicos de CNPJ da Receita Federal, com
+                  foco em estabelecimentos ativos.
+                </p>
+              </details>
+              <details>
+                <summary>Quais filtros posso usar?</summary>
+                <p>
+                  É possível pesquisar por CNAE ou segmento, estado, cidade,
+                  porte, capital social e disponibilidade de telefone ou e-mail,
+                  entre outros critérios.
+                </p>
+              </details>
+              <details>
+                <summary>Consigo ver telefone e e-mail?</summary>
+                <p>
+                  Você pode consultar os contatos disponíveis no cadastro. A
+                  presença e a atualização de telefone e e-mail variam de uma
+                  empresa para outra.
+                </p>
+              </details>
+              <details>
+                <summary>Como organizo as empresas encontradas?</summary>
+                <p>
+                  Você pode salvar oportunidades no CRM interno e acompanhá-las
+                  no funil comercial.
+                </p>
+              </details>
+              <details>
+                <summary>Quanto tempo dura o teste grátis?</summary>
+                <p>
+                  Você tem 24 horas de teste gratuito ao criar a conta — sem
+                  cartão agora. Depois, pode seguir no plano mensal (R$&nbsp;47)
+                  ou semestral (R$&nbsp;197).
+                </p>
+              </details>
+              <details>
+                <summary>Preciso colocar cartão para testar?</summary>
+                <p>
+                  Não. Você cria a conta e usa o Radar por 24 horas sem cartão.
+                  O pagamento só acontece se você quiser continuar depois do teste.
+                </p>
+              </details>
+              <details>
+                <summary>O que acontece depois das 24 horas?</summary>
+                <p>
+                  Sem plano escolhido, o acesso fica pausado. Sua conta e seus dados
+                  continuam salvos, e você volta a usar assim que escolher o mensal ou
+                  o semestral.
+                </p>
+              </details>
+              <details>
+                <summary>O que estou contratando?</summary>
+                <p>
+                  Você contrata acesso à plataforma Radar Symbius para pesquisar
+                  empresas, consultar informações e apoiar sua prospecção.
+                  Confira planos, preços e condições atualizados no checkout.
+                </p>
+              </details>
+            </div>
+          </div>
+        </section>
+
+        <section className="closing">
+          <div className="wrap closing-inner">
+            <div>
+              <div className="eyebrow">Sua próxima oportunidade está no radar</div>
+              <h2>Sua próxima venda começa pela empresa certa.</h2>
+              <p>
+                Comece com 24 horas grátis. Encontre seu público e dê ao seu time
+                um caminho mais claro para prospectar.
+              </p>
+            </div>
+            <div className="closing-cta">
+              <Link className="button" to="/checkout" onClick={() => trackCta('closing')}>
+                {CTA}
+              </Link>
+              <span className="action-note">Sem cartão para começar.</span>
+            </div>
           </div>
         </section>
       </main>
 
-      <footer className="site-footer section-dark">
-        <div className="page-shell site-footer__inner">
-          <div className="site-footer__main">
-            <div className="site-footer__brand">
-              <BrandMark light />
-              <p>Inteligência de mercado para quem vende B2B com método.</p>
-            </div>
-            <div className="site-footer__links">
-              <div>
-                <b>Produto</b>
-                <a href="#produto">Visão geral</a>
-                <a href="#metodo">Como funciona</a>
-                <a href="#contato">Contato</a>
-              </div>
-              <div>
-                <b>Empresa</b>
-                <a href="#produto">Sobre a Symbius</a>
-                <a href="#contato">Fale conosco</a>
-                <Link to="/login">Entrar</Link>
-              </div>
-            </div>
-          </div>
-          <div className="footer-status">
-            <span>
-              <i /> Sistemas operacionais
-            </span>
-            <small>© {new Date().getFullYear()} Symbius</small>
-          </div>
+      <footer>
+        <div className="wrap foot">
+          <a className="logo" href="#inicio">
+            <img className="brand-icon" src="/favicon.svg" alt="" /> Symbius
+            <span className="brand-product">Radar</span>
+          </a>
+          <span>Menos tempo procurando. Mais foco em vender.</span>
+          <span>
+            <Link to="/termos">Termos</Link>
+            {' · '}
+            <Link to="/privacidade">Privacidade</Link>
+            {' · '}
+            <a href="mailto:contato@radar.symbius.com.br">Contato</a>
+            {' · '}© Symbius
+          </span>
         </div>
       </footer>
+      <WhatsAppSupport context="lp" />
     </div>
   )
 }

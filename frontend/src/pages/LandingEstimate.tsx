@@ -657,7 +657,7 @@ export default function LandingEstimate() {
             </button>
 
             <div className="le-result-card__top">
-              <span className="le-eyebrow">15 dias grátis · sem cartão</span>
+              <span className="le-eyebrow">24 horas grátis · sem cartão</span>
               <h3 id="le-modal-title">
                 {result
                   ? `Acesse as ${fmt(result.total_ativas)} empresas do seu mercado`
@@ -691,7 +691,7 @@ export default function LandingEstimate() {
             ) : (
               <p className="le-summary" style={{ marginBottom: 12 }}>
                 Conta Google conectada (<strong>{googlePending.email}</strong>). Confirme seu nome
-                e WhatsApp para liberar 15 dias grátis:
+                e WhatsApp para liberar 24 horas grátis:
               </p>
             )}
 

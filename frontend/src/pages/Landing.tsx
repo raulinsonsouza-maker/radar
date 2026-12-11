@@ -5,7 +5,7 @@ import '../App.css'
 const VENDAS_WHATSAPP = ''
 
 const WA_MSG = encodeURIComponent(
-  'Olá! Quero contratar o Radar Symbius por R$ 197/mês.',
+  'Olá! Quero começar o teste de 24 horas do Radar Symbius.',
 )
 
 function vendasHref(): string {
@@ -53,7 +53,7 @@ export default function Landing() {
             Ver como funciona
           </a>
         </div>
-        <p className="lp-price-hint">Acesso completo · R$ 197/mês</p>
+        <p className="lp-price-hint">24 horas grátis · depois R$ 47/mês ou R$ 197 semestral</p>
       </section>
 
       <section className="lp-strip" aria-label="Proposta">
@@ -228,19 +228,19 @@ export default function Landing() {
         <div className="lp-offer">
           <div className="lp-offer-price">
             <span className="lp-currency">R$</span>
-            <span className="lp-amount">197</span>
+            <span className="lp-amount">47</span>
             <span className="lp-period">/mês</span>
           </div>
           <p className="lp-offer-copy">
-            Acesso completo ao Radar. Após a contratação, liberamos seu usuário
-            e senha. Sem cartão na plataforma — venda assistida pela Symbius.
+            24 horas de teste grátis. Depois: mensal R$ 47 ou semestral R$ 197
+            (de R$ 282). Cadastro na plataforma com Pix ou cartão.
           </p>
           <ul className="lp-check">
             <li>Prospecção por nicho, região e contato</li>
             <li>Sócios, titulares e WhatsApp quando houver</li>
             <li>Dados oficiais de CNPJ</li>
-            <li>Ativação da conta após o pagamento</li>
-            <li>Suporte na liberação do acesso</li>
+            <li>24 horas para testar sem custo</li>
+            <li>Planos mensal e semestral</li>
           </ul>
           <a href={hireHref} className="btn primary lg" {...hireProps}>
             Quero contratar o Radar

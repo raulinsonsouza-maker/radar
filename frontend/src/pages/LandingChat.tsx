@@ -946,7 +946,7 @@ export default function LandingChat() {
             </button>
 
             <div className="le-result-card__top">
-              <span className="le-eyebrow">15 dias grátis · sem cartão</span>
+              <span className="le-eyebrow">24 horas grátis · sem cartão</span>
               <h3 id="lc-modal-title">
                 {result
                   ? `Acesse as ${fmtNumber(result.total_ativas)} empresas do seu mercado`
@@ -994,7 +994,7 @@ export default function LandingChat() {
               <>
                 <p className="le-summary" style={{ marginBottom: 12 }}>
                   Conta Google conectada (<strong>{googlePending.email}</strong>). Informe seu
-                  WhatsApp para liberar 15 dias grátis:
+                  WhatsApp para liberar 24 horas grátis:
                 </p>
                 <div className="le-form-fields">
                   {!nome.trim() && (
@@ -1118,7 +1118,7 @@ export default function LandingChat() {
                 : !googlePending && !emailStep
                   ? 'Continuar com e-mail'
                   : googlePending
-                    ? 'Liberar 15 dias grátis'
+                    ? 'Liberar 24 horas grátis'
                     : 'Criar conta e ver empresas'}
             </button>
           </form>

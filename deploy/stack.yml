@@ -39,6 +39,7 @@ services:
       DATABASE_URL: ${DATABASE_URL}
       CORS_ORIGINS: ${CORS_ORIGINS:-https://radar.symbius.com.br}
       SECRET_KEY: ${SECRET_KEY}
+      ENV: ${ENV:-production}
       SERVE_FRONTEND: "1"
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@symbius.local}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
@@ -50,6 +51,30 @@ services:
       KOMMO_STATUS_ID: ${KOMMO_STATUS_ID:-109916160}
       KOMMO_TAG_ID: ${KOMMO_TAG_ID:-143385}
       KOMMO_BOT_ID: ${KOMMO_BOT_ID:-74791}
+      KOMMO_WA_SOURCE_ID: ${KOMMO_WA_SOURCE_ID:-54839}
+      APP_BASE_URL: ${APP_BASE_URL:-https://radar.symbius.com.br}
+      TRIAL_HOURS: ${TRIAL_HOURS:-24}
+      TRIAL_DAYS: ${TRIAL_DAYS:-1}
+      PLAN_PRICE_CENTS: ${PLAN_PRICE_CENTS:-4700}
+      PLAN_DAYS: ${PLAN_DAYS:-30}
+      MP_PUBLIC_KEY: ${MP_PUBLIC_KEY:-}
+      MP_ACCESS_TOKEN: ${MP_ACCESS_TOKEN:-}
+      MP_CLIENT_ID: ${MP_CLIENT_ID:-}
+      MP_CLIENT_SECRET: ${MP_CLIENT_SECRET:-}
+      MP_REDIRECT_URI: ${MP_REDIRECT_URI:-https://radar.symbius.com.br/api/admin/settings/mercadopago/oauth/callback}
+      MP_WEBHOOK_SECRET: ${MP_WEBHOOK_SECRET:-}
+      BILLING_JOBS_TOKEN: ${BILLING_JOBS_TOKEN:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-contato@radar.symbius.com.br}
+      ADMIN_NOTIFY_EMAIL: ${ADMIN_NOTIFY_EMAIL:-}
+      META_PIXEL_ID: ${META_PIXEL_ID:-1169838122638404}
+      META_CAPI_ACCESS_TOKEN: ${META_CAPI_ACCESS_TOKEN:-}
+      META_CAPI_API_VERSION: ${META_CAPI_API_VERSION:-v21.0}
+      META_CAPI_TEST_EVENT_CODE: ${META_CAPI_TEST_EVENT_CODE:-}
+      DAILY_QUOTA_RECORDS: ${DAILY_QUOTA_RECORDS:-10000}
+      ABUSE_THROTTLE_MINUTES: ${ABUSE_THROTTLE_MINUTES:-30}
+      ABUSE_THROTTLE_RL: ${ABUSE_THROTTLE_RL:-20}
+      ABUSE_RECORDS_PER_HOUR: ${ABUSE_RECORDS_PER_HOUR:-3000}
     networks:
       - internal
       - traefik_proxy
@@ -80,6 +105,31 @@ services:
         - traefik.http.routers.radar-http.middlewares=radar-https-redirect
         - traefik.http.middlewares.radar-https-redirect.redirectscheme.scheme=https
         - traefik.http.middlewares.radar-https-redirect.redirectscheme.permanent=true
+
+  billing-jobs:
+    image: radar-api:latest
+    command: ["./scripts/billing_jobs_loop.sh"]
+    environment:
+      BILLING_JOBS_TOKEN: ${BILLING_JOBS_TOKEN:-}
+      BILLING_JOBS_URL: http://api:8000
+      BILLING_JOBS_INTERVAL_SEC: ${BILLING_JOBS_INTERVAL_SEC:-86400}
+      DATABASE_URL: ${DATABASE_URL}
+      SECRET_KEY: ${SECRET_KEY}
+      APP_BASE_URL: ${APP_BASE_URL:-https://radar.symbius.com.br}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-contato@radar.symbius.com.br}
+      MP_CLIENT_ID: ${MP_CLIENT_ID:-}
+      MP_CLIENT_SECRET: ${MP_CLIENT_SECRET:-}
+    networks:
+      - internal
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
+      restart_policy:
+        condition: on-failure
+        delay: 30s
 
 networks:
   internal:

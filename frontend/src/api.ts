@@ -499,6 +499,7 @@ export type GoogleAuthResult =
       user: AuthUser
       is_new_user?: boolean
       trial_started?: boolean
+      trial_hours?: number | null
       trial_days?: number | null
       meta_event_id?: string | null
     }
@@ -663,6 +664,7 @@ export type BillingPlan = {
 
 export type BillingConfig = {
   public_key: string
+  trial_hours?: number
   trial_days: number
   plans: BillingPlan[]
   default_plan_id: string

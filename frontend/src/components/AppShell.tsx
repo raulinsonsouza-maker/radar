@@ -18,10 +18,32 @@ export function AppShell() {
       return false
     }
   })
+  const [nowMs, setNowMs] = useState<number>(() => Date.now())
   const menuRef = useRef<HTMLDivElement>(null)
   const daysLeft = user?.subscription?.days_left
+  const expiresAtIso = user?.subscription?.expires_at
   const subStatus = user?.subscription?.status
   const isTrialing = subStatus === 'trialing'
+  const msLeft = expiresAtIso ? new Date(expiresAtIso).getTime() - nowMs : null
+  const isShortTrial = isTrialing && msLeft != null && msLeft > 0 && msLeft < 48 * 3600 * 1000
+
+  useEffect(() => {
+    if (!isShortTrial) return
+    const id = window.setInterval(() => setNowMs(Date.now()), 60_000)
+    return () => window.clearInterval(id)
+  }, [isShortTrial])
+
+  const trialBannerText = (() => {
+    if (isShortTrial && msLeft != null) {
+      const totalMin = Math.max(1, Math.floor(msLeft / 60_000))
+      const h = Math.floor(totalMin / 60)
+      const m = totalMin % 60
+      if (h <= 0) return `Última hora do seu teste grátis (${m}min restantes).`
+      return `Seu teste de 24h termina em ${h}h ${String(m).padStart(2, '0')}min.`
+    }
+    if (isTrialing) return `Restam ${daysLeft} dia(s) de teste.`
+    return `Seu acesso expira em ${daysLeft} dia(s).`
+  })()
   const showExpiryBanner =
     !trialDismissed &&
     user != null &&
@@ -178,9 +200,7 @@ export function AppShell() {
         {showExpiryBanner && (
           <div className="banner bruno-trial-banner" role="status">
             <span className="bruno-trial-banner__text">
-              {isTrialing
-                ? `Restam ${daysLeft} dia(s) de teste.`
-                : `Seu acesso expira em ${daysLeft} dia(s).`}
+              {trialBannerText}
             </span>
             <div className="bruno-trial-banner__actions">
               <Link to="/checkout?renew=1">

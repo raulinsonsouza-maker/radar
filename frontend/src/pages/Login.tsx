@@ -269,7 +269,7 @@ export default function Login() {
               {mfaToken
                 ? 'Digite o código do autenticador (Google Authenticator, Authy, etc.).'
                 : googlePending
-                  ? `Conta Google conectada (${googlePending.email}). Informe seu WhatsApp para liberar 15 dias grátis.`
+                  ? `Conta Google conectada (${googlePending.email}). Informe seu WhatsApp para liberar 24 horas grátis.`
                   : 'Entre com Google ou use seu e-mail e senha.'}
             </p>
             {!mfaToken && !googlePending && (
@@ -390,7 +390,7 @@ export default function Login() {
                 {submitting
                   ? 'Aguarde…'
                   : googlePending
-                    ? 'Liberar 15 dias grátis'
+                    ? 'Liberar 24 horas grátis'
                     : mfaToken
                       ? 'Confirmar'
                       : 'Entrar'}

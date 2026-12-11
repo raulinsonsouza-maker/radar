@@ -1092,8 +1092,9 @@ def auth_google(payload: GoogleAuthRequest, request: Request):
         }
 
     final_name = (payload.nome or google_name).strip() or email.split("@")[0]
+    trial_hours = mp_mod.trial_hours()
     trial_days = mp_mod.trial_days()
-    expires = datetime.now(timezone.utc) + timedelta(days=trial_days)
+    expires = datetime.now(timezone.utc) + timedelta(hours=trial_hours)
     canal, detalhe = build_origem(
         payload.attribution,
         qualification=payload.qualification,
@@ -1131,7 +1132,7 @@ def auth_google(payload: GoogleAuthRequest, request: Request):
     billing_mod.log_subscription_event(
         row["id"],
         "trial_started",
-        f"Trial {trial_days}d via Google",
+        f"Trial {trial_hours}h via Google",
     )
 
     # Meta CAPI: CompleteRegistration server-side (dedupe com o Pixel via event_id)
@@ -1168,6 +1169,7 @@ def auth_google(payload: GoogleAuthRequest, request: Request):
         "user": row_to_public(row),
         "is_new_user": True,
         "trial_started": True,
+        "trial_hours": trial_hours,
         "trial_days": trial_days,
         "meta_event_id": meta_event_id,
     }

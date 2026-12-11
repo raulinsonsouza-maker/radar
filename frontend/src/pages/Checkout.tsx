@@ -783,15 +783,26 @@ export default function Checkout() {
   }
 
   const priceLabel = selectedPlan?.price_label || config?.plan_price_label || 'R$ 197,00'
-  const trialDays = config?.trial_days ?? 15
+  const trialHours = config?.trial_hours ?? 24
+  const trialDays = config?.trial_days ?? 1
+  const trialLabel = trialHours <= 48 ? `${trialHours} horas` : `${trialDays} dias`
+  const expiresAtIso = user?.subscription?.expires_at
+  const hoursLeftTrial = (() => {
+    if (!isTrialing || !expiresAtIso) return null
+    const ms = new Date(expiresAtIso).getTime() - Date.now()
+    if (ms <= 0 || ms >= 48 * 3600 * 1000) return null
+    return Math.max(1, Math.ceil(ms / 3600_000))
+  })()
   const subscribeHeadline = isExpired
     ? 'Seu teste acabou'
     : 'Escolha seu plano'
   const subscribeSub = isExpired
     ? 'Assine para continuar no Radar.'
-    : isTrialing && typeof daysLeft === 'number'
-      ? `Ainda restam ${daysLeft} dia(s) de teste.`
-      : 'Mensal ou semestral.'
+    : hoursLeftTrial != null
+      ? `Ainda restam cerca de ${hoursLeftTrial}h de teste grátis.`
+      : isTrialing && typeof daysLeft === 'number'
+        ? `Ainda restam ${daysLeft} dia(s) de teste.`
+        : 'Mensal ou semestral.'
   const subscribeLead = isExpired
     ? 'Libere o acesso de novo e continue filtrando CNAE, porte, UF e contato.'
     : 'Pague com Pix ou cartão — o acesso segue liberado na hora.'
@@ -802,9 +813,9 @@ export default function Checkout() {
         title={
           wantsSubscribe || payOnly
             ? 'Assinar Radar — a partir de R$ 47/mês'
-            : `Começar grátis — ${trialDays} dias de teste`
+            : `Começar grátis — ${trialLabel} de teste`
         }
-        description={`Teste o Radar Symbius por ${trialDays} dias. Depois, plano mensal R$ 47 ou semestral R$ 197.`}
+        description={`Teste o Radar Symbius por ${trialLabel}. Depois, plano mensal R$ 47 ou semestral R$ 197.`}
         path="/checkout"
         type="product"
         jsonLd={SEO_CHECKOUT_JSON_LD}
@@ -860,7 +871,7 @@ export default function Checkout() {
                     <span>já está na base.</span>
                   </h1>
                   <p className="checkout-page__lead">
-                    {`Crie sua conta e use o Radar por ${trialDays} dias sem custo. Depois, escolha o plano que fizer sentido.`}
+                    {`Crie sua conta e use o Radar por ${trialLabel} sem custo. Depois, escolha o plano que fizer sentido.`}
                   </p>
                 </div>
                 <ul className="checkout-page__perks">
@@ -887,13 +898,13 @@ export default function Checkout() {
                       03
                     </span>
                     <div className="checkout-page__perk-body">
-                      <strong>{`${trialDays} dias grátis`}</strong>
+                      <strong>{`${trialLabel} grátis`}</strong>
                       <span>para explorar a base com método</span>
                     </div>
                   </li>
                 </ul>
                 <p className="checkout-page__price">
-                  <strong>{trialDays} dias grátis</strong>
+                  <strong>{trialLabel} grátis</strong>
                   <span>depois mensal R$ 47 ou semestral R$ 197</span>
                 </p>
               </div>
@@ -940,8 +951,8 @@ export default function Checkout() {
                   {user
                     ? 'Confirme telefone e dados da conta. O documento pedimos só na hora de pagar.'
                     : googlePending
-                      ? `Conta Google conectada (${googlePending.email}). Informe seu nome e WhatsApp para liberar ${trialDays} dias grátis.`
-                      : `Entre com Google ou preencha seus dados para começar com ${trialDays} dias grátis — sem cartão agora.`}
+                      ? `Conta Google conectada (${googlePending.email}). Informe seu nome e WhatsApp para liberar ${trialLabel} grátis.`
+                      : `Entre com Google ou preencha seus dados para começar com ${trialLabel} grátis — sem cartão agora.`}
                 </p>
               </div>
 
@@ -1039,7 +1050,7 @@ export default function Checkout() {
                     ? 'Salvando…'
                     : user
                       ? 'Continuar para pagamento'
-                      : `Começar teste de ${trialDays} dias`}
+                      : `Começar teste de ${trialLabel}`}
                 </button>
                 {googlePending && (
                   <button
