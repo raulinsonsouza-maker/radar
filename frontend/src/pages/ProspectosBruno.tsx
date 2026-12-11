@@ -1059,17 +1059,6 @@ export default function ProspectosBruno() {
                       <span>
                         <input
                           type="checkbox"
-                          checked={filters.tem_telefone_2}
-                          onChange={(e) => update('tem_telefone_2', e.target.checked)}
-                        />
-                        <i />
-                        Com telefone 2
-                      </span>
-                    </label>
-                    <label>
-                      <span>
-                        <input
-                          type="checkbox"
                           checked={filters.tem_email}
                           onChange={(e) => update('tem_email', e.target.checked)}
                         />
@@ -1139,25 +1128,41 @@ export default function ProspectosBruno() {
 
                 <div className="vf-adv-group">
                   <div className="vf-adv-group__head">3. Momento e financeiro</div>
-                  <div className="field-pair">
-                    <label>
-                      <span>Abertura de</span>
-                      <input
-                        className="app-field"
-                        type="date"
-                        value={filters.data_inicio_de}
-                        onChange={(e) => update('data_inicio_de', e.target.value)}
-                      />
-                    </label>
-                    <label>
-                      <span>Abertura até</span>
-                      <input
-                        className="app-field"
-                        type="date"
-                        value={filters.data_inicio_ate}
-                        onChange={(e) => update('data_inicio_ate', e.target.value)}
-                      />
-                    </label>
+                  <div className="vf-field-block">
+                    <span className="field-label">Tempo de atividade</span>
+                    <div className="vf-chips" style={{ marginTop: 6 }}>
+                      {[
+                        { label: 'Qualquer', min: '', max: '' },
+                        { label: 'Novas (até 1 ano)', min: '0', max: '1' },
+                        { label: '1 a 3 anos', min: '1', max: '3' },
+                        { label: '3 a 10 anos', min: '3', max: '10' },
+                        { label: '10+ anos', min: '10', max: '' },
+                      ].map((opt) => {
+                        const active =
+                          filters.idade_min === opt.min &&
+                          filters.idade_max === opt.max &&
+                          !filters.data_inicio_de &&
+                          !filters.data_inicio_ate
+                        return (
+                          <button
+                            key={opt.label}
+                            type="button"
+                            className={`vf-chip ${active ? 'is-active' : ''}`}
+                            onClick={() =>
+                              setFilters((prev) => ({
+                                ...prev,
+                                idade_min: opt.min,
+                                idade_max: opt.max,
+                                data_inicio_de: '',
+                                data_inicio_ate: '',
+                              }))
+                            }
+                          >
+                            {opt.label}
+                          </button>
+                        )
+                      })}
+                    </div>
                   </div>
                   <div className="field-pair">
                     <label>

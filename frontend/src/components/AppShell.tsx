@@ -83,9 +83,8 @@ export function AppShell() {
               <path d="M20 20 7 7" />
             </svg>
             <span className="bruno-brand__name">Symbius</span>
-            <span className="bruno-brand__product">Radar</span>
           </Link>
-          <span className="bruno-topbar__context">Encontre empresas para prospectar</span>
+          <span className="bruno-topbar__context">Encontre empresas para prospectar no Radar</span>
         </div>
 
         <div className="bruno-topbar__actions">
