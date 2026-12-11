@@ -528,6 +528,31 @@ export async function googleAuthRequest(payload: GoogleAuthPayload): Promise<Goo
   return res.json()
 }
 
+export type SmartParseResult = {
+  understood: boolean
+  setores?: string[]
+  ufs?: string[]
+  municipios?: { codigo: string; nome: string; uf: string }[]
+  porte?: string
+  tem_telefone?: boolean
+  tem_email?: boolean
+  q_restante?: string
+}
+
+export async function parseSmartQuery(q: string): Promise<SmartParseResult> {
+  const token = getToken()
+  const res = await fetch('/api/smart-parse', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ q }),
+  })
+  if (!res.ok) return { understood: false }
+  return res.json()
+}
+
 export async function verifyMfaRequest(
   mfaToken: string,
   code: string,

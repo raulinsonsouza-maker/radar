@@ -1504,6 +1504,20 @@ def api_email_unsubscribe_post(payload: EmailUnsubscribeRequest):
     }
 
 
+class SmartParseRequest(BaseModel):
+    q: str = Field(default="", max_length=240)
+
+
+@app.post("/api/smart-parse")
+def smart_parse(
+    payload: SmartParseRequest,
+    _user: dict[str, Any] = Depends(require_active_user),
+):
+    from app.smart_search import parse_smart_query
+
+    return parse_smart_query(payload.q, get_municipios=_load_municipios_cache)
+
+
 _MUNICIPIOS_CACHE: dict[str, Any] = {"ts": 0.0, "rows": []}
 _MUNICIPIOS_TTL = 86400.0
 

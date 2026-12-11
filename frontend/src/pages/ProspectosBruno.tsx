@@ -7,6 +7,7 @@ import {
   downloadProspectosCsv,
   fetchMeta,
   fetchProspectos,
+  parseSmartQuery,
   fetchSocios,
   formatCnpj,
   formatPorte,
@@ -370,9 +371,32 @@ export default function ProspectosBruno() {
     setFilters((prev) => ({ ...prev, [key]: value }))
   }
 
-  function explore(e?: FormEvent) {
+  async function explore(e?: FormEvent) {
     e?.preventDefault()
-    const next = { ...filters, q: commandQuery, page: 1 }
+    let next: Filters = { ...filters, q: commandQuery, page: 1 }
+    const raw = commandQuery.trim()
+    if (raw) {
+      try {
+        const parsed = await parseSmartQuery(raw)
+        if (parsed.understood) {
+          next = {
+            ...next,
+            setores: parsed.setores?.length ? parsed.setores : next.setores,
+            ufs: parsed.ufs?.length ? parsed.ufs : next.ufs,
+            municipios: parsed.municipios?.length
+              ? parsed.municipios.map((m) => m.codigo)
+              : next.municipios,
+            porte: parsed.porte || next.porte,
+            tem_telefone: parsed.tem_telefone ? true : next.tem_telefone,
+            tem_email: parsed.tem_email ? true : next.tem_email,
+            q: parsed.q_restante ?? '',
+          }
+          setCommandQuery(parsed.q_restante ?? '')
+        }
+      } catch {
+        /* segue com busca literal se falhar */
+      }
+    }
     setFilters(next)
     void runSearch(next)
   }
