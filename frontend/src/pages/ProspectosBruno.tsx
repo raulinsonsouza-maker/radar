@@ -51,6 +51,20 @@ function companyInitial(item: Prospecto) {
 
 const SEARCH_HISTORY_KEY = 'radar.searchHistory'
 
+type RadarSnapshot = {
+  filtersJson: string
+  items: Prospecto[]
+  total: number
+  totalIsCapped: boolean
+  searched: boolean
+  commandQuery: string
+  expanded: string | null
+  crmMap: Record<string, number>
+  scrollY: number
+}
+
+let _radarSnapshot: RadarSnapshot | null = null
+
 function loadSearchHistory(): string[] {
   try {
     const raw = localStorage.getItem(SEARCH_HISTORY_KEY)
@@ -80,17 +94,21 @@ export default function ProspectosBruno() {
   const canExport =
     user?.role === 'admin' || user?.email?.trim().toLowerCase() === 'raul@symbius.com.br'
   const [filters, setFilters] = useState<Filters>(() => loadSavedFilters())
+  const restoredSnap =
+    _radarSnapshot && _radarSnapshot.filtersJson === JSON.stringify(filters) ? _radarSnapshot : null
   const [meta, setMeta] = useState<MetaResponse | null>(null)
-  const [items, setItems] = useState<Prospecto[]>([])
-  const [total, setTotal] = useState(0)
-  const [totalIsCapped, setTotalIsCapped] = useState(false)
+  const [items, setItems] = useState<Prospecto[]>(() => restoredSnap?.items ?? [])
+  const [total, setTotal] = useState<number>(() => restoredSnap?.total ?? 0)
+  const [totalIsCapped, setTotalIsCapped] = useState<boolean>(() => restoredSnap?.totalIsCapped ?? false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [searched, setSearched] = useState(false)
+  const [searched, setSearched] = useState<boolean>(() => restoredSnap?.searched ?? false)
   const [setorQuery, setSetorQuery] = useState('')
   const [nichoQuery, setNichoQuery] = useState('')
   const [subnichoQuery, setSubnichoQuery] = useState('')
-  const [commandQuery, setCommandQuery] = useState(() => loadSavedFilters().q)
+  const [commandQuery, setCommandQuery] = useState<string>(
+    () => restoredSnap?.commandQuery ?? loadSavedFilters().q,
+  )
   const [showSuggestions, setShowSuggestions] = useState(false)
   const [recentSearches, setRecentSearches] = useState<string[]>(() => loadSearchHistory())
   const [activeStep, setActiveStep] = useState<1 | 2 | 3 | null>(1)
@@ -105,7 +123,7 @@ export default function ProspectosBruno() {
   const [advOpen, setAdvOpen] = useState(false)
   const [activeDrawerOpen, setActiveDrawerOpen] = useState(false)
   const [cityNames, setCityNames] = useState<Record<string, string>>({})
-  const [expanded, setExpanded] = useState<string | null>(null)
+  const [expanded, setExpanded] = useState<string | null>(() => restoredSnap?.expanded ?? null)
   const [filtersOpen, setFiltersOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth > 900 : true,
   )
@@ -114,7 +132,7 @@ export default function ProspectosBruno() {
   const [sociosLoading, setSociosLoading] = useState<Record<string, boolean>>({})
   const [sociosError, setSociosError] = useState<Record<string, string>>({})
   const [exporting, setExporting] = useState(false)
-  const [crmMap, setCrmMap] = useState<Record<string, number>>({})
+  const [crmMap, setCrmMap] = useState<Record<string, number>>(() => restoredSnap?.crmMap ?? {})
   const [crmSaving, setCrmSaving] = useState<Record<string, boolean>>({})
 
   useEffect(() => {
@@ -123,6 +141,14 @@ export default function ProspectosBruno() {
       .catch((err) => {
         setError(err.message || 'Falha ao carregar metadados')
       })
+    // Se voltou da aba CRM com snapshot válido, restaura scroll sem recarregar
+    if (restoredSnap) {
+      const y = restoredSnap.scrollY
+      if (y > 0) {
+        window.requestAnimationFrame(() => window.scrollTo(0, y))
+      }
+      return
+    }
     // Se já veio com filtros preenchidos (ex.: de /comecar ou /estime-seu-mercado), já busca na entrada ("momento aha")
     const initial = loadSavedFilters()
     const hasInitial =
@@ -136,6 +162,28 @@ export default function ProspectosBruno() {
       void runSearch(initial)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    _radarSnapshot = {
+      filtersJson: JSON.stringify(filters),
+      items,
+      total,
+      totalIsCapped,
+      searched,
+      commandQuery,
+      expanded,
+      crmMap,
+      scrollY: typeof window !== 'undefined' ? window.scrollY : 0,
+    }
+  }, [filters, items, total, totalIsCapped, searched, commandQuery, expanded, crmMap])
+
+  useEffect(() => {
+    const onScroll = () => {
+      if (_radarSnapshot) _radarSnapshot.scrollY = window.scrollY
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
   useEffect(() => {
@@ -460,6 +508,7 @@ export default function ProspectosBruno() {
   }
 
   function clearAll() {
+    _radarSnapshot = null
     clearSavedFilters()
     setFilters(defaultFilters)
     setCommandQuery('')
