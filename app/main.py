@@ -1006,6 +1006,10 @@ class GoogleAuthRequest(BaseModel):
     telefone: Optional[str] = None
     attribution: Optional[dict[str, Any]] = None
     qualification: Optional[dict[str, Any]] = None
+    # Meta CAPI / Pixel (cookies _fbp/_fbc e URL da página de origem)
+    meta_fbp: Optional[str] = Field(default=None, max_length=256)
+    meta_fbc: Optional[str] = Field(default=None, max_length=512)
+    meta_source_url: Optional[str] = Field(default=None, max_length=1024)
 
 
 @app.get("/api/auth/google-config")
@@ -1129,12 +1133,43 @@ def auth_google(payload: GoogleAuthRequest, request: Request):
         "trial_started",
         f"Trial {trial_days}d via Google",
     )
+
+    # Meta CAPI: CompleteRegistration server-side (dedupe com o Pixel via event_id)
+    from app import meta_capi
+    from app.email import app_base_url
+    from app.meta_capi import client_ip_from_headers
+
+    base_url = app_base_url().rstrip("/")
+    source_url = (payload.meta_source_url or "").strip()
+    if not source_url.startswith(base_url):
+        source_url = f"{base_url}/login"
+    meta_event_id: Optional[str] = None
+    try:
+        meta_event_id = meta_capi.track_complete_registration(
+            user_id=int(row["id"]),
+            email=email,
+            phone=phone_digits,
+            nome=final_name,
+            client_ip=client_ip_from_headers(request.headers, ip),
+            user_agent=request.headers.get("user-agent"),
+            fbp=payload.meta_fbp,
+            fbc=payload.meta_fbc,
+            event_source_url=source_url,
+        )
+    except Exception:  # noqa: BLE001 — tracking nunca derruba o cadastro
+        import logging
+
+        logging.getLogger("radar.meta_capi").exception("Falha ao enviar CompleteRegistration (Google)")
+
     token = create_access_token(row)
     return {
         "access_token": token,
         "token_type": "bearer",
         "user": row_to_public(row),
         "is_new_user": True,
+        "trial_started": True,
+        "trial_days": trial_days,
+        "meta_event_id": meta_event_id,
     }
 
 

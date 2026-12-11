@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { getMetaClickIds } from '../analytics'
 import {
   clearSession,
   fetchMe,
@@ -73,7 +74,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const loginWithGoogle = useCallback(async (payload: GoogleAuthPayload) => {
-    const data = await googleAuthRequest(payload)
+    const data = await googleAuthRequest({
+      ...getMetaClickIds(),
+      meta_source_url: window.location.href,
+      ...payload,
+    })
     if ('access_token' in data && data.access_token) {
       setSession(data.access_token, data.user)
       try { sessionStorage.removeItem('radar.trialBannerDismissed') } catch {}

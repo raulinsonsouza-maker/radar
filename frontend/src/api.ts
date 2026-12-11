@@ -487,10 +487,21 @@ export type GoogleAuthPayload = {
   telefone?: string
   attribution?: Record<string, unknown>
   qualification?: Record<string, unknown>
+  meta_fbp?: string
+  meta_fbc?: string
+  meta_source_url?: string
 }
 
 export type GoogleAuthResult =
-  | { access_token: string; token_type?: string; user: AuthUser; is_new_user?: boolean }
+  | {
+      access_token: string
+      token_type?: string
+      user: AuthUser
+      is_new_user?: boolean
+      trial_started?: boolean
+      trial_days?: number | null
+      meta_event_id?: string | null
+    }
   | { needs_profile: true; email: string; nome: string }
   | { mfa_required: true; mfa_token: string; token_type?: string }
 

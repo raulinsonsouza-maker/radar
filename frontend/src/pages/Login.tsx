@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { trackTrialStarted } from '../analytics'
 import { useAuth } from '../auth/AuthContext'
 import { GoogleAuthButton } from '../components/GoogleAuthButton'
 import { maskPhone, onlyDigits } from '../components/marketEstimateShared'
@@ -137,6 +138,15 @@ export default function Login() {
         return
       }
       if ('user' in res) {
+        if (res.is_new_user) {
+          trackTrialStarted({
+            userId: res.user.id,
+            trialDays: res.trial_days ?? 15,
+            eventId: res.meta_event_id || undefined,
+            email: res.user.email,
+            nome: res.user.nome || undefined,
+          })
+        }
         goAfterAuth(res.user)
       }
     } catch (err) {
@@ -163,6 +173,16 @@ export default function Login() {
           telefone: digits,
         })
         if ('user' in res) {
+          if (res.is_new_user) {
+            trackTrialStarted({
+              userId: res.user.id,
+              trialDays: res.trial_days ?? 15,
+              eventId: res.meta_event_id || undefined,
+              email: res.user.email,
+              phone: digits,
+              nome: res.user.nome || googleName.trim(),
+            })
+          }
           goAfterAuth(res.user)
           return
         }

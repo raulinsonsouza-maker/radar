@@ -251,6 +251,16 @@ export default function LandingEstimate() {
         return
       }
       if ('user' in res) {
+        if (res.is_new_user) {
+          trackTrialStarted({
+            userId: res.user.id,
+            trialDays: res.trial_days ?? 15,
+            eventId: res.meta_event_id || undefined,
+            email: res.user.email,
+            phone: phoneDigits,
+            nome: res.user.nome || nome.trim(),
+          })
+        }
         saveFilters({
           ...defaultFilters,
           setores: setor ? [setor] : [],

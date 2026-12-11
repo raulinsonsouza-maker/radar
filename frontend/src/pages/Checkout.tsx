@@ -509,7 +509,8 @@ export default function Checkout() {
         if (res.is_new_user) {
           trackTrialStarted({
             userId: res.user.id,
-            trialDays,
+            trialDays: res.trial_days ?? trialDays,
+            eventId: res.meta_event_id || undefined,
             email: res.user.email,
             phone: res.user.telefone || phoneDigits || undefined,
             nome: res.user.nome || nome.trim() || undefined,
@@ -563,7 +564,8 @@ export default function Checkout() {
           if (res.is_new_user) {
             trackTrialStarted({
               userId: res.user.id,
-              trialDays,
+              trialDays: res.trial_days ?? trialDays,
+              eventId: res.meta_event_id || undefined,
               email: res.user.email,
               phone: phoneDigits,
               nome: res.user.nome || nome.trim(),
