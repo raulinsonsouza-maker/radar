@@ -856,7 +856,10 @@ def patch_lead(user_id: int, lead_id: int, payload: LeadPatch) -> dict[str, Any]
             names = {int(r["id"]): str(r["nome"]) for r in cur.fetchall()}
             old_name = names.get(int(row["stage_id"]), "etapa anterior")
             new_name = names.get(int(stage_id), "nova etapa")
-            _log_activity(cur, user_id, lead_id, "stage_change", f"Movido de {old_name} para {new_name}")
+            stage_desc = f"Movido de {old_name} para {new_name}"
+            if motivo:
+                stage_desc += f" · Motivo: {motivo}"
+            _log_activity(cur, user_id, lead_id, "stage_change", stage_desc)
         conn.commit()
     return _lead_full(updated)
 
