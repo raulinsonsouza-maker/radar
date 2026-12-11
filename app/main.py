@@ -207,15 +207,15 @@ class SeoSecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers.setdefault(
             "Content-Security-Policy",
             "default-src 'self'; "
-            "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://sdk.mercadopago.com https://accounts.google.com; "
+            "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://sdk.mercadopago.com https://accounts.google.com https://connect.facebook.net https://googleads.g.doubleclick.net https://www.googleadservices.com; "
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; "
             "font-src 'self' https://fonts.gstatic.com data:; "
             "img-src 'self' data: https:; "
-            "connect-src 'self' https://api.mercadopago.com https://www.google-analytics.com https://www.googletagmanager.com https://accounts.google.com https://oauth2.googleapis.com; "
-            "frame-src https://www.mercadopago.com https://www.mercadopago.com.br https://accounts.google.com; "
+            "connect-src 'self' https://api.mercadopago.com https://www.google-analytics.com https://region1.google-analytics.com https://www.googletagmanager.com https://accounts.google.com https://oauth2.googleapis.com https://connect.facebook.net https://www.facebook.com https://www.google.com https://google.com https://googleads.g.doubleclick.net https://ad.doubleclick.net https://stats.g.doubleclick.net https://www.googleadservices.com; "
+            "frame-src https://www.mercadopago.com https://www.mercadopago.com.br https://accounts.google.com https://www.facebook.com https://www.googletagmanager.com https://td.doubleclick.net; "
             "frame-ancestors 'self'; "
             "base-uri 'self'; "
-            "form-action 'self'",
+            "form-action 'self' https://www.facebook.com",
         )
         if request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https":
             response.headers.setdefault(
