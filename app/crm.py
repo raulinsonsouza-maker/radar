@@ -173,6 +173,8 @@ def _lead_light(row: dict[str, Any]) -> dict[str, Any]:
         "valor_negociado": _jsonable(row.get("valor_negociado")),
         "origem": row.get("origem") or "radar",
         "motivo_perda": row.get("motivo_perda") or None,
+        "ultimo_contato_em": _jsonable(row.get("ultimo_contato_em")),
+        "proximo_contato_em": _jsonable(row.get("proximo_contato_em")),
         "atualizado_em": _jsonable(row.get("atualizado_em")),
     }
 
@@ -265,7 +267,7 @@ def get_board(user_id: int) -> dict[str, Any]:
             """
             SELECT id, cnpj, razao_social, nome_fantasia, uf, municipio_nome,
                    telefone, stage_id, posicao, valor_negociado, origem, motivo_perda,
-                   atualizado_em
+                   ultimo_contato_em, proximo_contato_em, atualizado_em
             FROM crm_leads
             WHERE user_id = %s AND pipeline_id = %s
             ORDER BY stage_id, posicao, id
@@ -468,6 +470,7 @@ def create_lead(user_id: int, payload: LeadCreate) -> dict[str, Any]:
                 ),
             )
             row = cur.fetchone()
+            _log_activity(cur, user_id, int(row["id"]), "created", "Empresa adicionada ao CRM · Origem: Radar")
             conn.commit()
         return _lead_full(row)
 
@@ -569,6 +572,7 @@ def create_lead(user_id: int, payload: LeadCreate) -> dict[str, Any]:
             ),
         )
         row = cur.fetchone()
+        _log_activity(cur, user_id, int(row["id"]), "created", "Empresa adicionada ao CRM · Origem: Manual")
         conn.commit()
     return _lead_full(row)
 
@@ -844,6 +848,15 @@ def patch_lead(user_id: int, lead_id: int, payload: LeadPatch) -> dict[str, Any]
             ),
         )
         updated = cur.fetchone()
+        if int(stage_id) != int(current["stage_id"]):
+            cur.execute(
+                "SELECT id, nome FROM crm_stages WHERE id IN (%s, %s) AND user_id = %s",
+                (int(current["stage_id"]), int(stage_id), user_id),
+            )
+            names = {int(r["id"]): str(r["nome"]) for r in cur.fetchall()}
+            old_name = names.get(int(current["stage_id"]), "etapa anterior")
+            new_name = names.get(int(stage_id), "nova etapa")
+            _log_activity(cur, user_id, lead_id, "stage_change", f"Movido de {old_name} para {new_name}")
         conn.commit()
     return _lead_full(updated)
 
@@ -1382,3 +1395,124 @@ def export_csv(
             ]
         )
     return buf.getvalue()
+
+
+ACTIVITY_TYPES = {"ligacao", "whatsapp", "email", "reuniao", "outro"}
+
+
+class ActivityCreate(BaseModel):
+    tipo: str = "ligacao"
+    descricao: str = ""
+    agendado_para: Optional[str] = None
+
+
+def _activity_public(row: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "lead_id": row["lead_id"],
+        "tipo": row["tipo"],
+        "descricao": row.get("descricao") or "",
+        "agendado_para": _jsonable(row.get("agendado_para")),
+        "criado_em": _jsonable(row.get("criado_em")),
+    }
+
+
+def _log_activity(cur, user_id: int, lead_id: int, tipo: str, descricao: str) -> None:
+    cur.execute(
+        """
+        INSERT INTO crm_activities (user_id, lead_id, tipo, descricao)
+        VALUES (%s, %s, %s, %s)
+        """,
+        (user_id, lead_id, tipo, descricao[:1000]),
+    )
+
+
+def list_activities(user_id: int, lead_id: int) -> list[dict[str, Any]]:
+    with get_conn() as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT id FROM crm_leads WHERE id = %s AND user_id = %s",
+            (lead_id, user_id),
+        )
+        if not cur.fetchone():
+            raise HTTPException(status_code=404, detail="Lead não encontrado")
+        cur.execute(
+            """
+            SELECT id, lead_id, tipo, descricao, agendado_para, criado_em
+            FROM crm_activities
+            WHERE user_id = %s AND lead_id = %s
+            ORDER BY criado_em DESC, id DESC
+            LIMIT 100
+            """,
+            (user_id, lead_id),
+        )
+        return [_activity_public(r) for r in cur.fetchall()]
+
+
+def create_activity(user_id: int, lead_id: int, payload: ActivityCreate) -> dict[str, Any]:
+    tipo = (payload.tipo or "outro").strip().lower()
+    if tipo not in ACTIVITY_TYPES:
+        raise HTTPException(status_code=400, detail="Tipo de atividade inválido")
+    desc = (payload.descricao or "").strip()[:1000]
+    if not desc:
+        raise HTTPException(status_code=400, detail="Descreva o que aconteceu na atividade")
+    agendado = (payload.agendado_para or "").strip() or None
+
+    with get_conn() as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT id FROM crm_leads WHERE id = %s AND user_id = %s",
+            (lead_id, user_id),
+        )
+        if not cur.fetchone():
+            raise HTTPException(status_code=404, detail="Lead não encontrado")
+        cur.execute(
+            """
+            INSERT INTO crm_activities (user_id, lead_id, tipo, descricao, agendado_para)
+            VALUES (%s, %s, %s, %s, %s::timestamptz)
+            RETURNING id, lead_id, tipo, descricao, agendado_para, criado_em
+            """,
+            (user_id, lead_id, tipo, desc, agendado),
+        )
+        act = cur.fetchone()
+        if agendado:
+            cur.execute(
+                """
+                UPDATE crm_leads
+                SET ultimo_contato_em = NOW(),
+                    proximo_contato_em = %s::timestamptz,
+                    atualizado_em = NOW()
+                WHERE id = %s AND user_id = %s
+                RETURNING *
+                """,
+                (agendado, lead_id, user_id),
+            )
+        else:
+            cur.execute(
+                """
+                UPDATE crm_leads
+                SET ultimo_contato_em = NOW(),
+                    atualizado_em = NOW()
+                WHERE id = %s AND user_id = %s
+                RETURNING *
+                """,
+                (lead_id, user_id),
+            )
+        lead_row = cur.fetchone()
+        conn.commit()
+    return {"activity": _activity_public(act), "lead": _lead_full(lead_row)}
+
+
+def delete_activity(user_id: int, lead_id: int, activity_id: int) -> dict[str, str]:
+    with get_conn() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            DELETE FROM crm_activities
+            WHERE id = %s AND lead_id = %s AND user_id = %s
+            RETURNING id
+            """,
+            (activity_id, lead_id, user_id),
+        )
+        if not cur.fetchone():
+            raise HTTPException(status_code=404, detail="Atividade não encontrada")
+        conn.commit()
+    return {"status": "ok"}
+

@@ -1110,7 +1110,20 @@ export type CrmLeadLight = {
   valor_negociado?: number | null
   origem?: 'radar' | 'manual' | string
   motivo_perda?: string | null
+  ultimo_contato_em?: string | null
+  proximo_contato_em?: string | null
   atualizado_em?: string | null
+}
+
+export type CrmActivityType = 'ligacao' | 'whatsapp' | 'email' | 'reuniao' | 'outro' | 'created' | 'stage_change'
+
+export type CrmActivity = {
+  id: number
+  lead_id: number
+  tipo: CrmActivityType | string
+  descricao: string
+  agendado_para?: string | null
+  criado_em?: string | null
 }
 
 export type CrmLossReason = {
@@ -1317,6 +1330,32 @@ export async function refreshCrmLead(id: number): Promise<CrmLead> {
   const res = await apiFetch(`/api/crm/leads/${id}/refresh`, { method: 'POST' })
   if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao atualizar dados'))
   return res.json()
+}
+
+export async function fetchCrmActivities(leadId: number): Promise<CrmActivity[]> {
+  const res = await apiFetch(`/api/crm/leads/${leadId}/activities`)
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao carregar atividades'))
+  const data = (await res.json()) as { items?: CrmActivity[] }
+  return data.items || []
+}
+
+export async function createCrmActivity(
+  leadId: number,
+  body: { tipo: string; descricao: string; agendado_para?: string | null },
+): Promise<{ activity: CrmActivity; lead: CrmLead }> {
+  const res = await apiFetch(`/api/crm/leads/${leadId}/activities`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao registrar atividade'))
+  return res.json()
+}
+
+export async function deleteCrmActivity(leadId: number, activityId: number): Promise<void> {
+  const res = await apiFetch(`/api/crm/leads/${leadId}/activities/${activityId}`, {
+    method: 'DELETE',
+  })
+  if (!res.ok) throw new Error(await parseApiError(res, 'Falha ao remover atividade'))
 }
 
 export async function createCrmStage(nome: string, cor?: string | null): Promise<CrmStage> {

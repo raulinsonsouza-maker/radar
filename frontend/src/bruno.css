@@ -6587,8 +6587,342 @@ html[data-theme="light"] .multi-pick-option:hover {
     max-height: none !important;
   }
 
-  .ui-bruno .crm-column-body {
+  .ui-bruno .crm-column-body,
+  .ui-bruno .crm-column__cards {
     max-height: none !important;
     overflow: visible !important;
   }
 }
+
+/* ── CRM: encaixe desktop (rolagem interna por coluna) + atividades e linha do tempo ── */
+@media (min-width: 901px) {
+  .ui-bruno .crm-page {
+    padding-bottom: 0;
+  }
+
+  .ui-bruno .crm-board {
+    height: calc(100dvh - var(--bruno-topbar) - 118px);
+    min-height: 460px;
+    align-items: stretch;
+    padding-bottom: 0.25rem;
+  }
+
+  .ui-bruno .crm-column {
+    display: flex;
+    flex-direction: column;
+    max-height: 100%;
+    min-height: 0;
+  }
+
+  .ui-bruno .crm-column__cards {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+}
+
+.ui-bruno .crm-funnel-total {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.32rem 0.65rem;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  color: #34d399;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.ui-bruno .crm-funnel-total strong {
+  font-weight: 700;
+}
+
+[data-theme="light"] .ui-bruno .crm-funnel-total {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #047857;
+}
+
+.ui-bruno .crm-card__activity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.4rem;
+  padding-top: 0.38rem;
+  border-top: 1px dashed rgba(148, 163, 184, 0.16);
+  font-size: 0.68rem;
+}
+
+.ui-bruno .crm-return-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.42rem;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
+  font-weight: 600;
+}
+
+.ui-bruno .crm-return-badge.is-urgent {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+}
+
+[data-theme="light"] .ui-bruno .crm-return-badge {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+[data-theme="light"] .ui-bruno .crm-return-badge.is-urgent {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.ui-bruno .crm-last-contact {
+  color: var(--bruno-muted);
+  margin-left: auto;
+}
+
+.ui-bruno .crm-activity-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.ui-bruno .crm-activity-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.ui-bruno .crm-activity-pill {
+  padding: 0.28rem 0.62rem;
+  border-radius: 999px;
+  border: 1px solid var(--bruno-border);
+  background: transparent;
+  color: var(--bruno-muted);
+  font-size: 0.76rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.ui-bruno .crm-activity-pill.is-active {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.5);
+  color: #fbbf24;
+  font-weight: 600;
+}
+
+[data-theme="light"] .ui-bruno .crm-activity-pill.is-active {
+  background: #fef3c7;
+  border-color: #f59e0b;
+  color: #b45309;
+}
+
+.ui-bruno .crm-activity-input {
+  width: 100%;
+  resize: vertical;
+  min-height: 58px;
+  padding: 0.55rem 0.7rem;
+  border-radius: 10px;
+  border: 1px solid var(--bruno-border);
+  background: rgba(15, 23, 42, 0.45);
+  color: var(--bruno-text);
+  font: inherit;
+  font-size: 0.84rem;
+}
+
+[data-theme="light"] .ui-bruno .crm-activity-input {
+  background: #ffffff;
+  color: #0f172a;
+}
+
+.ui-bruno .crm-return-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.ui-bruno .crm-return-shortcuts__label {
+  font-size: 0.74rem;
+  color: var(--bruno-muted);
+  margin-right: 0.15rem;
+}
+
+.ui-bruno .crm-return-chip {
+  padding: 0.2rem 0.52rem;
+  border-radius: 999px;
+  border: 1px solid var(--bruno-border);
+  background: transparent;
+  color: var(--bruno-muted);
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.ui-bruno .crm-return-chip.is-active {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.5);
+  color: #7dd3fc;
+  font-weight: 600;
+}
+
+[data-theme="light"] .ui-bruno .crm-return-chip.is-active {
+  background: #e0f2fe;
+  border-color: #0284c7;
+  color: #0369a1;
+}
+
+.ui-bruno .crm-activity-err {
+  margin: 0;
+  font-size: 0.78rem;
+  color: #f87171;
+}
+
+.ui-bruno .crm-activity-submit {
+  align-self: flex-start;
+}
+
+.ui-bruno .crm-timeline {
+  margin-top: 1rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--bruno-border);
+}
+
+.ui-bruno .crm-timeline h4 {
+  margin: 0 0 0.6rem;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--bruno-muted);
+}
+
+.ui-bruno .crm-timeline__empty {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--bruno-muted);
+}
+
+.ui-bruno .crm-timeline__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.ui-bruno .crm-timeline__item {
+  padding: 0.55rem 0.7rem;
+  border-radius: 10px;
+  border: 1px solid var(--bruno-border);
+  background: rgba(15, 23, 42, 0.28);
+}
+
+[data-theme="light"] .ui-bruno .crm-timeline__item {
+  background: #f8fafc;
+}
+
+.ui-bruno .crm-timeline__item.is-system {
+  background: transparent;
+  border-style: dashed;
+}
+
+.ui-bruno .crm-timeline__meta {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.25rem;
+}
+
+.ui-bruno .crm-timeline__badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 0.1rem 0.42rem;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.18);
+  color: var(--bruno-text);
+}
+
+.ui-bruno .crm-timeline__badge--whatsapp {
+  background: rgba(16, 185, 129, 0.18);
+  color: #34d399;
+}
+
+.ui-bruno .crm-timeline__badge--ligacao {
+  background: rgba(56, 189, 248, 0.18);
+  color: #7dd3fc;
+}
+
+.ui-bruno .crm-timeline__badge--reuniao {
+  background: rgba(168, 85, 247, 0.18);
+  color: #c084fc;
+}
+
+.ui-bruno .crm-timeline__badge--email {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+}
+
+[data-theme="light"] .ui-bruno .crm-timeline__badge--whatsapp {
+  background: #d1fae5;
+  color: #047857;
+}
+
+[data-theme="light"] .ui-bruno .crm-timeline__badge--ligacao {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+[data-theme="light"] .ui-bruno .crm-timeline__badge--reuniao {
+  background: #f3e8ff;
+  color: #7e22ce;
+}
+
+[data-theme="light"] .ui-bruno .crm-timeline__badge--email {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.ui-bruno .crm-timeline__date {
+  font-size: 0.7rem;
+  color: var(--bruno-muted);
+}
+
+.ui-bruno .crm-timeline__del {
+  margin-left: auto;
+  border: none;
+  background: transparent;
+  color: var(--bruno-muted);
+  cursor: pointer;
+  font-size: 0.95rem;
+  line-height: 1;
+  padding: 0 0.2rem;
+}
+
+.ui-bruno .crm-timeline__del:hover {
+  color: #f87171;
+}
+
+.ui-bruno .crm-timeline__desc {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--bruno-text);
+  white-space: pre-wrap;
+}
+
+.ui-bruno .crm-timeline__sched {
+  display: inline-block;
+  margin-top: 0.3rem;
+  font-size: 0.72rem;
+  color: #38bdf8;
+}
+
+[data-theme="light"] .ui-bruno .crm-timeline__sched {
+  color: #0284c7;
+}
+

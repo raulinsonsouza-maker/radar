@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
+  createCrmActivity,
   createCrmLeadManual,
+  deleteCrmActivity,
   deleteCrmLead,
   downloadCrmCsv,
+  fetchCrmActivities,
   fetchCrmBoard,
   fetchCrmLead,
   fetchCrmLossReasons,
@@ -17,6 +20,7 @@ import {
   googleResearchUrl,
   patchCrmLead,
   whatsappUrl,
+  type CrmActivity,
   type CrmBoard,
   type CrmLead,
   type CrmLeadLight,
@@ -622,6 +626,10 @@ export default function Crm() {
   }
 
   const empty = !loading && !!board && board.total === 0
+  const totalFunnelValue = useMemo(
+    () => (board?.leads || []).reduce((sum, l) => sum + (Number(l.valor_negociado) || 0), 0),
+    [board],
+  )
 
   return (
     <div className="crm-page">
@@ -658,6 +666,11 @@ export default function Crm() {
         </div>
 
         <div className="crm-topbar__actions">
+          {totalFunnelValue > 0 && (
+            <span className="crm-funnel-total" title="Valor total das oportunidades no funil">
+              Total: <strong>{formatMoney(totalFunnelValue)}</strong>
+            </span>
+          )}
           <button
             type="button"
             className="crm-icon-btn"
@@ -914,6 +927,17 @@ export default function Crm() {
                 valorDraft={valorDraft}
                 onValorChange={(v) => setValorDraft(maskMoneyInput(v))}
                 onSaveValor={() => void saveValor()}
+                onLeadUpdated={(updated) => {
+                  setDrawerLead(updated)
+                  setBoard((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          leads: prev.leads.map((l) => (l.id === updated.id ? { ...l, ...updated } : l)),
+                        }
+                      : prev,
+                  )
+                }}
                 onSaveManual={saveManualFields}
                 onDelete={() => void doDeleteLead()}
                 onClose={() => void closeDrawer()}
@@ -1114,8 +1138,68 @@ function CrmCard({
         {lead.origem === 'manual' && <span className="crm-card__origem">Manual</span>}
         {rel && <span className={`crm-rel${stale ? ' is-stale' : ''}`}>{rel}</span>}
       </div>
+      {(() => {
+        const ret = formatNextReturn(lead.proximo_contato_em)
+        const last = relativeTime(lead.ultimo_contato_em)
+        if (!ret && !last) return null
+        return (
+          <div className="crm-card__activity">
+            {ret && (
+              <span className={`crm-return-badge${ret.urgent ? ' is-urgent' : ''}`}>
+                {ret.label}
+              </span>
+            )}
+            {last && <span className="crm-last-contact">Contato {last}</span>}
+          </div>
+        )
+      })()}
     </article>
   )
+}
+
+const ACTIVITY_OPTIONS: Array<{ id: string; label: string }> = [
+  { id: 'ligacao', label: 'Ligação' },
+  { id: 'whatsapp', label: 'WhatsApp' },
+  { id: 'email', label: 'E-mail' },
+  { id: 'reuniao', label: 'Reunião' },
+  { id: 'outro', label: 'Outro' },
+]
+
+const ACTIVITY_LABELS: Record<string, string> = {
+  ligacao: 'Ligação',
+  whatsapp: 'WhatsApp',
+  email: 'E-mail',
+  reuniao: 'Reunião',
+  outro: 'Atividade',
+  created: 'Criado',
+  stage_change: 'Etapa',
+}
+
+function formatActivityDate(iso?: string | null): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const dd = String(d.getDate()).padStart(2, '0')
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
+  const hh = String(d.getHours()).padStart(2, '0')
+  const min = String(d.getMinutes()).padStart(2, '0')
+  return `${dd}/${mm} · ${hh}:${min}`
+}
+
+function formatNextReturn(iso?: string | null): { label: string; urgent: boolean } | null {
+  if (!iso) return null
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return null
+  const now = new Date()
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  const targetStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  const diffDays = Math.round((targetStart - todayStart) / 86400000)
+  const dd = String(d.getDate()).padStart(2, '0')
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
+  if (diffDays < 0) return { label: `Atrasado ${dd}/${mm}`, urgent: true }
+  if (diffDays === 0) return { label: 'Retorno hoje', urgent: true }
+  if (diffDays === 1) return { label: 'Retorno amanhã', urgent: false }
+  return { label: `Retorno ${dd}/${mm}`, urgent: false }
 }
 
 function CrmDrawerBody({
@@ -1130,6 +1214,7 @@ function CrmDrawerBody({
   valorDraft,
   onValorChange,
   onSaveValor,
+  onLeadUpdated,
   onSaveManual,
   onDelete,
   onClose,
@@ -1148,6 +1233,7 @@ function CrmDrawerBody({
   valorDraft: string
   onValorChange: (v: string) => void
   onSaveValor: () => void
+  onLeadUpdated: (updated: CrmLead) => void
   onSaveManual: (fields: {
     razao_social?: string | null
     nome_fantasia?: string | null
@@ -1244,6 +1330,71 @@ function CrmDrawerBody({
     }
   }
 
+  const [activities, setActivities] = useState<CrmActivity[]>([])
+  const [activitiesLoading, setActivitiesLoading] = useState(false)
+  const [actType, setActType] = useState('ligacao')
+  const [actDesc, setActDesc] = useState('')
+  const [actReturnDays, setActReturnDays] = useState<number | null>(null)
+  const [actSaving, setActSaving] = useState(false)
+  const [actError, setActError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let active = true
+    setActivitiesLoading(true)
+    setActError(null)
+    void fetchCrmActivities(lead.id)
+      .then((items) => {
+        if (active) setActivities(items)
+      })
+      .catch(() => {
+        if (active) setActivities([])
+      })
+      .finally(() => {
+        if (active) setActivitiesLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [lead.id, lead.stage_id])
+
+  async function handleAddActivity(e: FormEvent) {
+    e.preventDefault()
+    if (!actDesc.trim() || actSaving) return
+    setActSaving(true)
+    setActError(null)
+    try {
+      let agendado_para: string | null = null
+      if (actReturnDays !== null) {
+        const dt = new Date()
+        dt.setDate(dt.getDate() + actReturnDays)
+        dt.setHours(9, 0, 0, 0)
+        agendado_para = dt.toISOString()
+      }
+      const res = await createCrmActivity(lead.id, {
+        tipo: actType,
+        descricao: actDesc.trim(),
+        agendado_para,
+      })
+      setActivities((prev) => [res.activity, ...prev])
+      onLeadUpdated(res.lead)
+      setActDesc('')
+      setActReturnDays(null)
+    } catch (err) {
+      setActError(err instanceof Error ? err.message : 'Falha ao registrar atividade')
+    } finally {
+      setActSaving(false)
+    }
+  }
+
+  async function handleDeleteActivity(activityId: number) {
+    try {
+      await deleteCrmActivity(lead.id, activityId)
+      setActivities((prev) => prev.filter((a) => a.id !== activityId))
+    } catch {
+      /* ignore */
+    }
+  }
+
   return (
     <>
       <header className="crm-drawer__head">
@@ -1295,6 +1446,98 @@ function CrmDrawerBody({
               Motivo da perda: <strong>{lead.motivo_perda || '—'}</strong>
             </p>
           )}
+        </section>
+
+        <section className="crm-activities-sec">
+          <h3>Registrar atividade</h3>
+          <form className="crm-activity-form" onSubmit={(e) => void handleAddActivity(e)}>
+            <div className="crm-activity-pills" role="group" aria-label="Tipo de atividade">
+              {ACTIVITY_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className={`crm-activity-pill${actType === opt.id ? ' is-active' : ''}`}
+                  onClick={() => setActType(opt.id)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <textarea
+              className="crm-activity-input"
+              rows={2}
+              placeholder="Ex: Liguei e falei com o sócio, pediu proposta por WhatsApp…"
+              value={actDesc}
+              onChange={(e) => setActDesc(e.target.value)}
+            />
+            <div className="crm-return-shortcuts">
+              <span className="crm-return-shortcuts__label">Próximo retorno:</span>
+              {[
+                { days: null, label: 'Sem retorno' },
+                { days: 1, label: 'Amanhã' },
+                { days: 3, label: 'Em 3 dias' },
+                { days: 7, label: 'Próx. semana' },
+              ].map((opt) => (
+                <button
+                  key={opt.label}
+                  type="button"
+                  className={`crm-return-chip${actReturnDays === opt.days ? ' is-active' : ''}`}
+                  onClick={() => setActReturnDays(opt.days)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            {actError && <p className="crm-activity-err">{actError}</p>}
+            <button
+              type="submit"
+              className="app-button app-button--amber crm-activity-submit"
+              disabled={!actDesc.trim() || actSaving}
+            >
+              {actSaving ? 'Registrando…' : 'Registrar atividade'}
+            </button>
+          </form>
+
+          <div className="crm-timeline">
+            <h4>Linha do tempo</h4>
+            {activitiesLoading ? (
+              <p className="crm-timeline__empty">Carregando histórico…</p>
+            ) : activities.length === 0 ? (
+              <p className="crm-timeline__empty">Nenhuma atividade registrada ainda.</p>
+            ) : (
+              <ul className="crm-timeline__list">
+                {activities.map((act) => {
+                  const isSystem = act.tipo === 'created' || act.tipo === 'stage_change'
+                  return (
+                    <li key={act.id} className={`crm-timeline__item${isSystem ? ' is-system' : ''}`}>
+                      <div className="crm-timeline__meta">
+                        <span className={`crm-timeline__badge crm-timeline__badge--${act.tipo}`}>
+                          {ACTIVITY_LABELS[act.tipo] || act.tipo}
+                        </span>
+                        <span className="crm-timeline__date">{formatActivityDate(act.criado_em)}</span>
+                        {!isSystem && (
+                          <button
+                            type="button"
+                            className="crm-timeline__del"
+                            title="Remover atividade"
+                            onClick={() => void handleDeleteActivity(act.id)}
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                      <p className="crm-timeline__desc">{act.descricao}</p>
+                      {act.agendado_para && (
+                        <span className="crm-timeline__sched">
+                          Retorno agendado: {formatActivityDate(act.agendado_para)}
+                        </span>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
         </section>
 
         {isManual ? (

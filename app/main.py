@@ -1753,6 +1753,32 @@ def api_crm_refresh_lead(lead_id: int, user: dict[str, Any] = Depends(require_ac
     return crm_mod.refresh_lead(int(user["id"]), lead_id)
 
 
+@app.get("/api/crm/leads/{lead_id}/activities")
+def api_crm_list_activities(lead_id: int, user: dict[str, Any] = Depends(require_active_user)):
+    limiter.check(f"crm:user:{user['id']}", limit=CRM_RL_PER_MIN, window_sec=60)
+    return {"items": crm_mod.list_activities(int(user["id"]), lead_id)}
+
+
+@app.post("/api/crm/leads/{lead_id}/activities")
+def api_crm_create_activity(
+    lead_id: int,
+    payload: crm_mod.ActivityCreate,
+    user: dict[str, Any] = Depends(require_active_user),
+):
+    limiter.check(f"crm:user:{user['id']}", limit=CRM_RL_PER_MIN, window_sec=60)
+    return crm_mod.create_activity(int(user["id"]), lead_id, payload)
+
+
+@app.delete("/api/crm/leads/{lead_id}/activities/{activity_id}")
+def api_crm_delete_activity(
+    lead_id: int,
+    activity_id: int,
+    user: dict[str, Any] = Depends(require_active_user),
+):
+    limiter.check(f"crm:user:{user['id']}", limit=CRM_RL_PER_MIN, window_sec=60)
+    return crm_mod.delete_activity(int(user["id"]), lead_id, activity_id)
+
+
 @app.put("/api/crm/stages")
 def api_crm_replace_stages(
     payload: StagesReplace,
