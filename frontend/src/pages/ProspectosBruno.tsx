@@ -79,7 +79,6 @@ export default function ProspectosBruno() {
   const [nichoQuery, setNichoQuery] = useState('')
   const [subnichoQuery, setSubnichoQuery] = useState('')
   const [commandQuery, setCommandQuery] = useState(() => loadSavedFilters().q)
-  const [smartSummary, setSmartSummary] = useState<string[]>([])
   const [showSuggestions, setShowSuggestions] = useState(false)
   const [activeStep, setActiveStep] = useState<1 | 2 | 3 | null>(1)
   const [completedSteps, setCompletedSteps] = useState<{ 1: boolean; 2: boolean; 3: boolean }>(() => {
@@ -111,6 +110,19 @@ export default function ProspectosBruno() {
       .catch((err) => {
         setError(err.message || 'Falha ao carregar metadados')
       })
+    // Se já veio com filtros preenchidos (ex.: de /comecar ou /estime-seu-mercado), já busca na entrada ("momento aha")
+    const initial = loadSavedFilters()
+    const hasInitial =
+      initial.setores.length > 0 ||
+      initial.ufs.length > 0 ||
+      initial.municipios.length > 0 ||
+      Boolean(initial.porte) ||
+      Boolean(initial.q.trim())
+    if (hasInitial) {
+      setActiveStep(null)
+      void runSearch(initial)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
@@ -408,24 +420,11 @@ export default function ProspectosBruno() {
               return copy
             })
           }
-          setSmartSummary(parsed.summary || [])
-        } else {
-          setSmartSummary([])
         }
       } catch {
-        setSmartSummary([])
+        /* segue com busca literal se falhar */
       }
-    } else {
-      setSmartSummary([])
     }
-    setFilters(next)
-    void runSearch(next)
-  }
-
-  function searchLiteral() {
-    const raw = commandQuery.trim()
-    setSmartSummary([])
-    const next: Filters = { ...defaultFilters, q: raw, page: 1 }
     setFilters(next)
     void runSearch(next)
   }
@@ -790,24 +789,6 @@ export default function ProspectosBruno() {
           <span>↗</span>
         </button>
       </form>
-
-      {smartSummary.length > 0 && (
-        <div className="smart-feedback" role="status">
-          <span className="smart-feedback__label">Entendemos:</span>
-          <div className="smart-feedback__chips">
-            {smartSummary.map((chip) => (
-              <span key={chip} className="smart-feedback__chip">
-                {chip}
-              </span>
-            ))}
-          </div>
-          {commandQuery.trim() && (
-            <button type="button" className="smart-feedback__literal" onClick={searchLiteral}>
-              Buscar &ldquo;{commandQuery.trim()}&rdquo; como nome de empresa
-            </button>
-          )}
-        </div>
-      )}
 
       {error && <div className="bruno-banner-error">{error}</div>}
 
