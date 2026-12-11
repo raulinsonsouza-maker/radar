@@ -156,6 +156,7 @@ export default function LandingChat() {
   const [googlePending, setGooglePending] = useState<{ credential: string; email: string } | null>(
     null,
   )
+  const [emailStep, setEmailStep] = useState(false)
 
   // Inputs temporários e erros
   const [draft, setDraft] = useState('')
@@ -407,8 +408,17 @@ export default function LandingChat() {
       return
     }
 
-    const cleanName = nome.trim()
     const cleanEmail = email.trim().toLowerCase()
+    if (!emailStep) {
+      if (!isValidEmail(cleanEmail)) {
+        setModalError('Informe um e-mail válido para continuar.')
+        return
+      }
+      setEmailStep(true)
+      return
+    }
+
+    const cleanName = nome.trim()
     const phoneDigits = onlyDigits(telefone)
 
     if (cleanName.length < 2) {
@@ -551,8 +561,9 @@ export default function LandingChat() {
           <div className="lc-row lc-row--bot">
             <RadarAvatar />
             <div className="lc-bubble lc-bubble--bot">
-              No Radar você escolhe o segmento, a região e o porte — e descobre na hora quantas
-              empresas reais podem comprar de você. Como posso te chamar?
+              Cansado de depender de indicação ou pagar caro por lead frio? Em 30 segundos eu te
+              mostro quantas empresas reais no seu mercado estão prontas para abordar hoje. Como
+              posso te chamar?
             </div>
           </div>
 
@@ -944,57 +955,30 @@ export default function LandingChat() {
               <p className="le-summary">{activeSummary}</p>
             </div>
 
-            {!googlePending ? (
-              <div style={{ marginBottom: 14 }}>
-                <GoogleAuthButton
-                  onCredential={(cred) => void handleGoogleCredential(cred)}
-                  text="continue_with"
-                  disabled={submitting}
-                />
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 10,
-                    margin: '12px 0 2px',
-                    fontSize: 12,
-                    opacity: 0.65,
-                  }}
-                >
-                  <span style={{ flex: 1, height: 1, background: 'currentColor', opacity: 0.25 }} />
-                  <span>ou crie com e-mail e senha</span>
-                  <span style={{ flex: 1, height: 1, background: 'currentColor', opacity: 0.25 }} />
+            {!googlePending && !emailStep ? (
+              <>
+                <div style={{ marginBottom: 14 }}>
+                  <GoogleAuthButton
+                    onCredential={(cred) => void handleGoogleCredential(cred)}
+                    text="continue_with"
+                    disabled={submitting}
+                  />
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      margin: '14px 0 2px',
+                      fontSize: 12,
+                      opacity: 0.65,
+                    }}
+                  >
+                    <span style={{ flex: 1, height: 1, background: 'currentColor', opacity: 0.25 }} />
+                    <span>ou continue com seu e-mail</span>
+                    <span style={{ flex: 1, height: 1, background: 'currentColor', opacity: 0.25 }} />
+                  </div>
                 </div>
-              </div>
-            ) : (
-              <p className="le-summary" style={{ marginBottom: 12 }}>
-                Conta Google conectada (<strong>{googlePending.email}</strong>). Confirme seu nome
-                e WhatsApp para liberar 15 dias grátis:
-              </p>
-            )}
-
-            <div className="le-form-fields">
-              <input
-                type="text"
-                autoComplete="name"
-                placeholder="Seu nome"
-                value={nome}
-                onChange={(e) => setNome(e.target.value)}
-                disabled={submitting}
-              />
-              <input
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel"
-                maxLength={15}
-                placeholder="WhatsApp (com DDD)"
-                value={telefone}
-                onChange={(e) => setTelefone(maskPhone(e.target.value))}
-                disabled={submitting}
-                autoFocus
-              />
-              {!googlePending && (
-                <>
+                <div className="le-form-fields">
                   <input
                     type="email"
                     autoComplete="email"
@@ -1002,6 +986,86 @@ export default function LandingChat() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     disabled={submitting}
+                    autoFocus
+                  />
+                </div>
+              </>
+            ) : googlePending ? (
+              <>
+                <p className="le-summary" style={{ marginBottom: 12 }}>
+                  Conta Google conectada (<strong>{googlePending.email}</strong>). Informe seu
+                  WhatsApp para liberar 15 dias grátis:
+                </p>
+                <div className="le-form-fields">
+                  {!nome.trim() && (
+                    <input
+                      type="text"
+                      autoComplete="name"
+                      placeholder="Seu nome"
+                      value={nome}
+                      onChange={(e) => setNome(e.target.value)}
+                      disabled={submitting}
+                    />
+                  )}
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    maxLength={15}
+                    placeholder="WhatsApp (com DDD)"
+                    value={telefone}
+                    onChange={(e) => setTelefone(maskPhone(e.target.value))}
+                    disabled={submitting}
+                    autoFocus
+                  />
+                </div>
+              </>
+            ) : (
+              <>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    marginBottom: 12,
+                    fontSize: 13,
+                    color: 'rgba(250, 250, 247, 0.78)',
+                  }}
+                >
+                  <span>
+                    E-mail: <strong style={{ color: '#fafaf7' }}>{email.trim().toLowerCase()}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEmailStep(false)
+                      setModalError(null)
+                    }}
+                    style={{
+                      background: 'transparent',
+                      border: 0,
+                      padding: 0,
+                      color: '#e7a957',
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Trocar
+                  </button>
+                </div>
+                <div className="le-form-fields">
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    maxLength={15}
+                    placeholder="WhatsApp (com DDD)"
+                    value={telefone}
+                    onChange={(e) => setTelefone(maskPhone(e.target.value))}
+                    disabled={submitting}
+                    autoFocus
                   />
                   <div className="le-pass">
                     <input
@@ -1033,9 +1097,9 @@ export default function LandingChat() {
                       )}
                     </button>
                   </div>
-                </>
-              )}
-            </div>
+                </div>
+              </>
+            )}
 
             {modalError && (
               <div className="le-error" role="alert">
@@ -1049,7 +1113,13 @@ export default function LandingChat() {
             )}
 
             <button type="submit" className="le-cta" disabled={submitting}>
-              {submitting ? 'Liberando sua conta…' : 'Criar conta e ver empresas'}
+              {submitting
+                ? 'Liberando sua conta…'
+                : !googlePending && !emailStep
+                  ? 'Continuar com e-mail'
+                  : googlePending
+                    ? 'Liberar 15 dias grátis'
+                    : 'Criar conta e ver empresas'}
             </button>
           </form>
         </div>
