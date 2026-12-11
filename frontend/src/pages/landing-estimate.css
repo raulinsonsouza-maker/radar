@@ -24,6 +24,7 @@
   min-height: 100vh;
   background: linear-gradient(180deg, var(--le-bg) 0%, var(--le-bg-2) 100%);
   color: var(--le-ink);
+  color-scheme: light;
   font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
 }
 
@@ -202,10 +203,11 @@
   color: var(--le-ink);
 }
 
-.le-search {
+.le-page input.le-search,
+.lc-page input.le-search {
   width: 100%;
-  background: var(--le-bg);
-  border: 1px solid var(--le-line-strong);
+  background: #ffffff;
+  border: 1px solid rgba(11, 12, 11, 0.16);
   border-radius: 10px;
   padding: 11px 14px;
   color: var(--le-ink);
@@ -213,11 +215,20 @@
   font-size: 14px;
   margin-bottom: 14px;
   outline: none;
+  color-scheme: light;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
 }
 
-.le-search:focus {
-  border-color: var(--le-dark);
+.le-page input.le-search::placeholder,
+.lc-page input.le-search::placeholder {
+  color: #787b74;
+}
+
+.le-page input.le-search:focus,
+.lc-page input.le-search:focus {
+  border-color: var(--le-amber-deep);
   background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(231, 169, 87, 0.22);
 }
 
 .le-chips {

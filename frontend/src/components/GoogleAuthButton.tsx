@@ -117,6 +117,7 @@ export function GoogleAuthButton({
         flexDirection: 'column',
         alignItems: 'center',
         width: '100%',
+        colorScheme: 'light',
         opacity: disabled ? 0.6 : 1,
         pointerEvents: disabled ? 'none' : 'auto',
       }}
