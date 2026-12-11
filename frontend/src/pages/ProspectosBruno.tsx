@@ -1128,42 +1128,6 @@ export default function ProspectosBruno() {
 
                 <div className="vf-adv-group">
                   <div className="vf-adv-group__head">3. Momento e financeiro</div>
-                  <div className="vf-field-block">
-                    <span className="field-label">Tempo de atividade</span>
-                    <div className="vf-chips" style={{ marginTop: 6 }}>
-                      {[
-                        { label: 'Qualquer', min: '', max: '' },
-                        { label: 'Novas (até 1 ano)', min: '0', max: '1' },
-                        { label: '1 a 3 anos', min: '1', max: '3' },
-                        { label: '3 a 10 anos', min: '3', max: '10' },
-                        { label: '10+ anos', min: '10', max: '' },
-                      ].map((opt) => {
-                        const active =
-                          filters.idade_min === opt.min &&
-                          filters.idade_max === opt.max &&
-                          !filters.data_inicio_de &&
-                          !filters.data_inicio_ate
-                        return (
-                          <button
-                            key={opt.label}
-                            type="button"
-                            className={`vf-chip ${active ? 'is-active' : ''}`}
-                            onClick={() =>
-                              setFilters((prev) => ({
-                                ...prev,
-                                idade_min: opt.min,
-                                idade_max: opt.max,
-                                data_inicio_de: '',
-                                data_inicio_ate: '',
-                              }))
-                            }
-                          >
-                            {opt.label}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
                   <div className="field-pair">
                     <label>
                       <span>Idade mín. (anos)</span>
