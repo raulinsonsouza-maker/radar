@@ -848,13 +848,13 @@ def patch_lead(user_id: int, lead_id: int, payload: LeadPatch) -> dict[str, Any]
             ),
         )
         updated = cur.fetchone()
-        if int(stage_id) != int(current["stage_id"]):
+        if int(stage_id) != int(row["stage_id"]):
             cur.execute(
                 "SELECT id, nome FROM crm_stages WHERE id IN (%s, %s) AND user_id = %s",
-                (int(current["stage_id"]), int(stage_id), user_id),
+                (int(row["stage_id"]), int(stage_id), user_id),
             )
             names = {int(r["id"]): str(r["nome"]) for r in cur.fetchall()}
-            old_name = names.get(int(current["stage_id"]), "etapa anterior")
+            old_name = names.get(int(row["stage_id"]), "etapa anterior")
             new_name = names.get(int(stage_id), "nova etapa")
             _log_activity(cur, user_id, lead_id, "stage_change", f"Movido de {old_name} para {new_name}")
         conn.commit()
