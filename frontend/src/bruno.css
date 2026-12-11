@@ -6550,4 +6550,27 @@ html[data-theme="light"] .multi-pick-option:hover {
     width: 100%;
     justify-content: space-between;
   }
+
+  /* CRM mobile: empilha colunas do funil verticalmente sem caixa vazia gigante */
+  .ui-bruno .crm-board {
+    flex-direction: column !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow-x: visible !important;
+    overflow-y: visible !important;
+    gap: 12px !important;
+    padding-bottom: 20px !important;
+  }
+
+  .ui-bruno .crm-column {
+    flex: none !important;
+    width: 100% !important;
+    min-height: 0 !important;
+    max-height: none !important;
+  }
+
+  .ui-bruno .crm-column-body {
+    max-height: none !important;
+    overflow: visible !important;
+  }
 }
