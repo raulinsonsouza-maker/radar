@@ -49,6 +49,18 @@ function companyInitial(item: Prospecto) {
   return name.charAt(0).toUpperCase()
 }
 
+const SEARCH_HISTORY_KEY = 'radar.searchHistory'
+
+function loadSearchHistory(): string[] {
+  try {
+    const raw = localStorage.getItem(SEARCH_HISTORY_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string').slice(0, 5) : []
+  } catch {
+    return []
+  }
+}
+
 const APP_PORTES = [
   { codigo: '', sigla: 'Todos', desc: 'Qualquer porte' },
   { codigo: '01', sigla: 'Microempresa', desc: 'ME · até R$ 360 mil/ano' },
@@ -80,6 +92,7 @@ export default function ProspectosBruno() {
   const [subnichoQuery, setSubnichoQuery] = useState('')
   const [commandQuery, setCommandQuery] = useState(() => loadSavedFilters().q)
   const [showSuggestions, setShowSuggestions] = useState(false)
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => loadSearchHistory())
   const [activeStep, setActiveStep] = useState<1 | 2 | 3 | null>(1)
   const [completedSteps, setCompletedSteps] = useState<{ 1: boolean; 2: boolean; 3: boolean }>(() => {
     const saved = loadSavedFilters()
@@ -391,6 +404,17 @@ export default function ProspectosBruno() {
     const raw = (overrideQuery !== undefined ? overrideQuery : commandQuery).trim()
     let next: Filters = { ...filters, q: raw, page: 1 }
     if (raw) {
+      if (raw.length >= 2) {
+        setRecentSearches((prev) => {
+          const nextHist = [raw, ...prev.filter((x) => x.toLowerCase() !== raw.toLowerCase())].slice(0, 5)
+          try {
+            localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(nextHist))
+          } catch {
+            /* segue */
+          }
+          return nextHist
+        })
+      }
       try {
         const parsed = await parseSmartQuery(raw)
         if (parsed.understood) {
@@ -715,7 +739,44 @@ export default function ProspectosBruno() {
             onChange={(e) => setCommandQuery(e.target.value)}
           />
           {showSuggestions && !commandQuery.trim() && (
-            <div className="smart-suggestions" role="listbox" aria-label="Exemplos de busca">
+            <div className="smart-suggestions" role="listbox" aria-label="Sugestões e histórico de busca">
+              {recentSearches.length > 0 && (
+                <>
+                  <div className="smart-suggestions__head smart-suggestions__head--row">
+                    <span>Buscas recentes</span>
+                    <button
+                      type="button"
+                      className="smart-suggestions__clear"
+                      onMouseDown={(ev) => {
+                        ev.preventDefault()
+                        setRecentSearches([])
+                        try {
+                          localStorage.removeItem(SEARCH_HISTORY_KEY)
+                        } catch {
+                          /* segue */
+                        }
+                      }}
+                    >
+                      Limpar
+                    </button>
+                  </div>
+                  {recentSearches.map((item) => (
+                    <button
+                      key={`rec-${item}`}
+                      type="button"
+                      className="smart-suggestions__item"
+                      onMouseDown={(ev) => {
+                        ev.preventDefault()
+                        setCommandQuery(item)
+                        void explore(undefined, item)
+                      }}
+                    >
+                      {item}
+                    </button>
+                  ))}
+                  <div className="smart-suggestions__sep" />
+                </>
+              )}
               <div className="smart-suggestions__head">Experimente buscar por:</div>
               {[
                 'Construtoras na cidade de São Paulo',
